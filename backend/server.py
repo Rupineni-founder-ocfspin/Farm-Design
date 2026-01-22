@@ -659,6 +659,34 @@ async def replicate_template(design_id: str, request: Request, session_token: Op
         "coverage_percentage": (num_templates * template_area_sqm / boundary_area_sqm) * 100
     }
 
+# Export endpoint (Phase 7)
+@api_router.get("/designs/{design_id}/export")
+async def export_design(design_id: str, format: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Export design data in various formats"""
+    user = await get_current_user(request, session_token)
+    
+    design_doc = await db.designs.find_one({"design_id": design_id, "user_id": user.user_id}, {"_id": 0})
+    if not design_doc:
+        raise HTTPException(status_code=404, detail="Design not found")
+    
+    if format == "json":
+        return design_doc
+    elif format == "plant_list":
+        # Return plant quantities
+        plants = design_doc["canvas_data"].get("plants", [])
+        plant_counts = {}
+        for plant in plants:
+            name = plant["name"]
+            plant_counts[name] = plant_counts.get(name, 0) + 1
+        
+        return {
+            "design_name": design_doc["name"],
+            "total_plants": len(plants),
+            "plant_counts": plant_counts
+        }
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported format")
+
 # Plant Library endpoints
 @api_router.get("/plants", response_model=List[Plant])
 async def get_plants(
