@@ -25,6 +25,9 @@ const CanvasEditor = () => {
   const [plants, setPlants] = useState([]);
   const [selectedPlant, setSelectedPlant] = useState(null);
   const [sidebarTab, setSidebarTab] = useState('library');
+  const [isDraggingPlant, setIsDraggingPlant] = useState(false);
+  const [draggedPlant, setDraggedPlant] = useState(null);
+  const [showSpacingWarnings, setShowSpacingWarnings] = useState(true);
 
   useEffect(() => {
     loadDesign();
