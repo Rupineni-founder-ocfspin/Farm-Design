@@ -232,10 +232,20 @@ const CanvasEditor = () => {
   };
 
   const checkPlantOverlap = (plant, allPlants) => {
+    // Climbers and ground cover can overlap with everything
+    if (plant.plant_type === 'climber' || plant.plant_type === 'ground_cover') {
+      return false;
+    }
+    
     const canopyRadius = plant.canopy_diameter / 2;
     
     for (let otherPlant of allPlants) {
       if (otherPlant.id === plant.id) continue;
+      
+      // Climbers and ground cover don't count as obstacles
+      if (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover') {
+        continue;
+      }
       
       const distance = Math.sqrt(
         Math.pow(plant.x - otherPlant.x, 2) + 
@@ -257,7 +267,17 @@ const CanvasEditor = () => {
     const issues = [];
     
     plants.forEach((plant, idx) => {
+      // Skip validation for climbers and ground cover
+      if (plant.plant_type === 'climber' || plant.plant_type === 'ground_cover') {
+        return;
+      }
+      
       plants.slice(idx + 1).forEach((otherPlant) => {
+        // Skip if other plant is climber or ground cover
+        if (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover') {
+          return;
+        }
+        
         const distance = Math.sqrt(
           Math.pow(plant.x - otherPlant.x, 2) + 
           Math.pow(plant.y - otherPlant.y, 2)
