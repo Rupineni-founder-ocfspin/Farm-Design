@@ -4,6 +4,7 @@ import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import CanvasEditor from "@/pages/CanvasEditor";
 import PlantsLibraryPage from "@/pages/PlantsLibraryPage";
+import ClientsPage from "@/pages/ClientsPage";
 import AuthCallback from "@/pages/AuthCallback";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { Toaster } from "@/components/ui/sonner";
@@ -24,6 +25,11 @@ function AppRouter() {
         <Route path="/dashboard" element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/clients" element={
+          <ProtectedRoute>
+            <ClientsPage />
           </ProtectedRoute>
         } />
         <Route path="/plants-library" element={
