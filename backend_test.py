@@ -215,6 +215,181 @@ class FarmDesignAPITester:
             self.log_result("Update Design", False, str(e))
             return None
 
+    def test_get_plants(self):
+        """Test getting all plants from library"""
+        try:
+            headers = {'Authorization': f'Bearer {self.session_token}'}
+            response = requests.get(f"{self.base_url}/api/plants", headers=headers, timeout=10)
+            
+            if response.status_code == 200:
+                plants = response.json()
+                if len(plants) >= 31:  # Should have 31 pre-seeded plants
+                    self.log_result("Get Plants Library", True, f"Found {len(plants)} plants")
+                    return plants
+                else:
+                    self.log_result("Get Plants Library", False, f"Expected 31+ plants, got {len(plants)}")
+                    return []
+            else:
+                self.log_result("Get Plants Library", False, f"Status: {response.status_code}")
+                return []
+                
+        except Exception as e:
+            self.log_result("Get Plants Library", False, str(e))
+            return []
+
+    def test_plant_search(self):
+        """Test plant search functionality"""
+        try:
+            headers = {'Authorization': f'Bearer {self.session_token}'}
+            
+            # Test search by English name
+            response = requests.get(f"{self.base_url}/api/plants?search=mango", headers=headers, timeout=10)
+            if response.status_code == 200:
+                plants = response.json()
+                mango_found = any(p['name'].lower() == 'mango' for p in plants)
+                if mango_found:
+                    self.log_result("Plant Search (English)", True, f"Found mango in {len(plants)} results")
+                else:
+                    self.log_result("Plant Search (English)", False, "Mango not found in search")
+            else:
+                self.log_result("Plant Search (English)", False, f"Status: {response.status_code}")
+            
+            # Test search by scientific name
+            response = requests.get(f"{self.base_url}/api/plants?search=Mangifera", headers=headers, timeout=10)
+            if response.status_code == 200:
+                plants = response.json()
+                scientific_found = any('Mangifera' in p['scientific_name'] for p in plants)
+                if scientific_found:
+                    self.log_result("Plant Search (Scientific)", True, f"Found Mangifera in {len(plants)} results")
+                else:
+                    self.log_result("Plant Search (Scientific)", False, "Mangifera not found in search")
+            else:
+                self.log_result("Plant Search (Scientific)", False, f"Status: {response.status_code}")
+                
+        except Exception as e:
+            self.log_result("Plant Search", False, str(e))
+
+    def test_plant_filters(self):
+        """Test plant filtering by type"""
+        try:
+            headers = {'Authorization': f'Bearer {self.session_token}'}
+            
+            # Test filter by fruit trees
+            response = requests.get(f"{self.base_url}/api/plants?plant_type=fruit_tree", headers=headers, timeout=10)
+            if response.status_code == 200:
+                plants = response.json()
+                all_fruit_trees = all(p['plant_type'] == 'fruit_tree' for p in plants)
+                if all_fruit_trees and len(plants) >= 9:  # Should have 9 fruit trees
+                    self.log_result("Plant Filter (Fruit Trees)", True, f"Found {len(plants)} fruit trees")
+                else:
+                    self.log_result("Plant Filter (Fruit Trees)", False, f"Expected 9+ fruit trees, got {len(plants)}")
+            else:
+                self.log_result("Plant Filter (Fruit Trees)", False, f"Status: {response.status_code}")
+            
+            # Test filter by shrubs
+            response = requests.get(f"{self.base_url}/api/plants?plant_type=shrub", headers=headers, timeout=10)
+            if response.status_code == 200:
+                plants = response.json()
+                all_shrubs = all(p['plant_type'] == 'shrub' for p in plants)
+                if all_shrubs and len(plants) >= 6:  # Should have 6 shrubs
+                    self.log_result("Plant Filter (Shrubs)", True, f"Found {len(plants)} shrubs")
+                else:
+                    self.log_result("Plant Filter (Shrubs)", False, f"Expected 6+ shrubs, got {len(plants)}")
+            else:
+                self.log_result("Plant Filter (Shrubs)", False, f"Status: {response.status_code}")
+                
+        except Exception as e:
+            self.log_result("Plant Filters", False, str(e))
+
+    def test_create_custom_plant(self):
+        """Test creating a custom plant"""
+        try:
+            headers = {
+                'Authorization': f'Bearer {self.session_token}',
+                'Content-Type': 'application/json'
+            }
+            
+            custom_plant_data = {
+                "name": f"Test Custom Plant {int(time.time())}",
+                "scientific_name": "Testicus customicus",
+                "local_names": {"telugu": "టెస్ట్ మొక్క", "hindi": "परीक्षण पौधा"},
+                "canopy_diameter": 4.0,
+                "recommended_spacing": 5.0,
+                "water_needs": "moderate",
+                "sun_needs": "full_sun",
+                "function_tags": ["test", "custom"],
+                "thriving_zones": ["11b"],
+                "plant_type": "shrub",
+                "description": "A test custom plant for API testing"
+            }
+            
+            response = requests.post(
+                f"{self.base_url}/api/plants", 
+                headers=headers, 
+                json=custom_plant_data,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                plant = response.json()
+                self.custom_plant_id = plant.get('plant_id')
+                if plant.get('is_custom') and plant.get('user_id') == self.user_id:
+                    self.log_result("Create Custom Plant", True, f"Plant ID: {self.custom_plant_id}")
+                    return plant
+                else:
+                    self.log_result("Create Custom Plant", False, "Custom plant not properly marked or assigned")
+                    return None
+            else:
+                self.log_result("Create Custom Plant", False, f"Status: {response.status_code}, Response: {response.text}")
+                return None
+                
+        except Exception as e:
+            self.log_result("Create Custom Plant", False, str(e))
+            return None
+
+    def test_get_plant_by_id(self, plant_id):
+        """Test getting specific plant details"""
+        try:
+            headers = {'Authorization': f'Bearer {self.session_token}'}
+            response = requests.get(f"{self.base_url}/api/plants/{plant_id}", headers=headers, timeout=10)
+            
+            if response.status_code == 200:
+                plant = response.json()
+                self.log_result("Get Plant by ID", True, f"Plant: {plant.get('name')}")
+                return plant
+            else:
+                self.log_result("Get Plant by ID", False, f"Status: {response.status_code}")
+                return None
+                
+        except Exception as e:
+            self.log_result("Get Plant by ID", False, str(e))
+            return None
+
+    def test_custom_plant_visibility(self):
+        """Test that custom plants are only visible to their creator"""
+        try:
+            headers = {'Authorization': f'Bearer {self.session_token}'}
+            response = requests.get(f"{self.base_url}/api/plants", headers=headers, timeout=10)
+            
+            if response.status_code == 200:
+                plants = response.json()
+                custom_plants = [p for p in plants if p.get('is_custom')]
+                user_custom_plants = [p for p in custom_plants if p.get('user_id') == self.user_id]
+                
+                if len(custom_plants) == len(user_custom_plants):
+                    self.log_result("Custom Plant Visibility", True, f"Found {len(custom_plants)} custom plants for user")
+                    return True
+                else:
+                    self.log_result("Custom Plant Visibility", False, "Found custom plants from other users")
+                    return False
+            else:
+                self.log_result("Custom Plant Visibility", False, f"Status: {response.status_code}")
+                return False
+                
+        except Exception as e:
+            self.log_result("Custom Plant Visibility", False, str(e))
+            return False
+
     def test_logout(self):
         """Test logout endpoint"""
         try:
