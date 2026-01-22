@@ -346,6 +346,17 @@ async def create_custom_plant(plant_input: PlantCreate, request: Request, sessio
     """Create a custom plant"""
     user = await get_current_user(request, session_token)
     
+    # Check for duplicate plant name (case-insensitive)
+    existing_plant = await db.plants.find_one({
+        "$or": [
+            {"name": {"$regex": f"^{plant_input.name}$", "$options": "i"}},
+            {"scientific_name": {"$regex": f"^{plant_input.scientific_name}$", "$options": "i"}}
+        ]
+    })
+    
+    if existing_plant:
+        raise HTTPException(status_code=400, detail="A plant with this name or scientific name already exists")
+    
     plant_id = f"custom_{uuid.uuid4().hex[:12]}"
     
     plant_doc = {
@@ -384,6 +395,29 @@ async def get_plant(plant_id: str, request: Request, session_token: Optional[str
         raise HTTPException(status_code=403, detail="Access denied")
     
     return Plant(**plant_doc)
+
+@api_router.delete("/plants/{plant_id}")
+async def delete_plant(plant_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Delete a custom plant"""
+    user = await get_current_user(request, session_token)
+    
+    # Check if plant exists and belongs to user
+    plant_doc = await db.plants.find_one({"plant_id": plant_id}, {"_id": 0})
+    if not plant_doc:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    
+    # Only allow deletion of custom plants by their owner
+    if not plant_doc.get("is_custom"):
+        raise HTTPException(status_code=403, detail="Cannot delete system plants")
+    
+    if plant_doc.get("user_id") != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    result = await db.plants.delete_one({"plant_id": plant_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    
+    return {"message": "Plant deleted successfully"}
 
 # Include the router in the main app
 app.include_router(api_router)
