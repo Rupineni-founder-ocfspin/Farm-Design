@@ -22,6 +22,7 @@ const PlantsLibraryPage = () => {
   const [selectedWater, setSelectedWater] = useState('all');
   const [selectedSun, setSelectedSun] = useState('all');
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [uploadingCSV, setUploadingCSV] = useState(false);
 
   useEffect(() => {
     loadPlants();
