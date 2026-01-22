@@ -59,6 +59,20 @@ class DesignUpdate(BaseModel):
     status: Optional[str] = None
     client_id: Optional[str] = None
 
+class Template(BaseModel):
+    template_id: str
+    user_id: str
+    name: str
+    dimensions: dict  # {width: float, height: float}
+    canvas_data: dict  # plants and layout
+    created_at: datetime
+    updated_at: datetime
+
+class TemplateCreate(BaseModel):
+    name: str
+    dimensions: dict
+    canvas_data: dict
+
 class Client(BaseModel):
     client_id: str
     user_id: str
