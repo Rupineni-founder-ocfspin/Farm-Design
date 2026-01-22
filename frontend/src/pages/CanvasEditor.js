@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler } from 'lucide-react';
+import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler, Undo, Redo, Copy, Scissors, Clipboard } from 'lucide-react';
 import { toast } from 'sonner';
 import PlantDropdown from '@/components/PlantDropdown';
 
