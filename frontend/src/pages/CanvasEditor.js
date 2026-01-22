@@ -230,18 +230,24 @@ const CanvasEditor = () => {
   };
 
   const checkPlantOverlap = (plant, allPlants) => {
-    // Climbers and ground cover can overlap with everything
-    if (plant.plant_type === 'climber' || plant.plant_type === 'ground_cover') {
-      return false;
-    }
-    
     const canopyRadius = plant.canopy_diameter / 2;
     
     for (let otherPlant of allPlants) {
       if (otherPlant.id === plant.id) continue;
       
-      // Climbers and ground cover don't count as obstacles
-      if (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover') {
+      // Ground cover can overlap with trees/shrubs/climbers, but not other ground cover
+      if (plant.plant_type === 'ground_cover' && otherPlant.plant_type !== 'ground_cover') {
+        continue;
+      }
+      
+      // Climbers can overlap with trees/shrubs/ground_cover, but not other climbers
+      if (plant.plant_type === 'climber' && otherPlant.plant_type !== 'climber') {
+        continue;
+      }
+      
+      // Trees and shrubs don't check against ground cover or climbers
+      if ((plant.plant_type === 'fruit_tree' || plant.plant_type === 'support_tree' || plant.plant_type === 'shrub') &&
+          (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover')) {
         continue;
       }
       
@@ -265,14 +271,26 @@ const CanvasEditor = () => {
     const issues = [];
     
     plants.forEach((plant, idx) => {
-      // Skip validation for climbers and ground cover
-      if (plant.plant_type === 'climber' || plant.plant_type === 'ground_cover') {
-        return;
-      }
-      
       plants.slice(idx + 1).forEach((otherPlant) => {
-        // Skip if other plant is climber or ground cover
-        if (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover') {
+        // Ground cover only checks against other ground cover
+        if (plant.plant_type === 'ground_cover' && otherPlant.plant_type !== 'ground_cover') {
+          return;
+        }
+        
+        // Climbers only check against other climbers
+        if (plant.plant_type === 'climber' && otherPlant.plant_type !== 'climber') {
+          return;
+        }
+        
+        // Trees/shrubs don't check against climbers or ground cover
+        if ((plant.plant_type === 'fruit_tree' || plant.plant_type === 'support_tree' || plant.plant_type === 'shrub') &&
+            (otherPlant.plant_type === 'climber' || otherPlant.plant_type === 'ground_cover')) {
+          return;
+        }
+        
+        // If other plant is ground cover or climber and current is not, skip
+        if ((otherPlant.plant_type === 'ground_cover' && plant.plant_type !== 'ground_cover') ||
+            (otherPlant.plant_type === 'climber' && plant.plant_type !== 'climber')) {
           return;
         }
         
