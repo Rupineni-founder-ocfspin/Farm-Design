@@ -612,6 +612,11 @@ const CanvasEditor = () => {
 
   const handleMouseUp = () => {
     if (isDraggingPlant && draggedPlant) {
+      // Show snap notification
+      if (snapSuggestion) {
+        toast.success(`Snapped to optimal spacing from ${snapSuggestion.fromPlant} (${snapSuggestion.distance.toFixed(1)}m)`);
+      }
+      
       // Save to history after plant movement
       saveToHistory(plants);
       
@@ -624,6 +629,7 @@ const CanvasEditor = () => {
     setIsDragging(false);
     setIsDraggingPlant(false);
     setDraggedPlant(null);
+    setSnapSuggestion(null);
   };
 
   const handleZoomIn = () => {
