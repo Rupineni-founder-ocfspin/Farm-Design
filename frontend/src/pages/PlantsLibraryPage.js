@@ -101,6 +101,29 @@ const PlantsLibraryPage = () => {
     toast.success('Plant library exported to CSV');
   };
 
+  const handleDeletePlant = async (plantId, plantName) => {
+    if (!window.confirm(`Are you sure you want to delete "${plantName}"?`)) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/plants/${plantId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (response.ok) {
+        toast.success('Plant deleted successfully');
+        loadPlants();
+      } else {
+        const data = await response.json();
+        toast.error(data.detail || 'Failed to delete plant');
+      }
+    } catch (error) {
+      toast.error('Failed to delete plant');
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await fetch(`${BACKEND_URL}/api/auth/logout`, {
