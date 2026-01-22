@@ -669,6 +669,103 @@ const CanvasEditor = () => {
     }
   };
 
+  const handleReplicateTemplate = async () => {
+    if (!design.client_id) {
+      toast.error('Please associate this design with a client first');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/designs/${designId}/replicate`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setReplicationData(data);
+        setShowReplicationDialog(true);
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to calculate replication');
+      }
+    } catch (error) {
+      toast.error('Failed to calculate replication');
+    }
+  };
+
+  const handleExportDesign = async (format) => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/designs/${designId}/export?format=${format}`, {
+        credentials: 'include'
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        
+        if (format === 'plant_list') {
+          // Download as CSV
+          const csv = ['Plant Name,Quantity\n'];
+          Object.entries(data.plant_counts).forEach(([name, count]) => {
+            csv.push(`${name},${count}\n`);
+          });
+          const blob = new Blob(csv, { type: 'text/csv' });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${design.name}-plant-list.csv`;
+          a.click();
+          toast.success('Plant list exported');
+        } else {
+          // Download as JSON
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${design.name}-design.json`;
+          a.click();
+          toast.success('Design exported');
+        }
+      }
+    } catch (error) {
+      toast.error('Failed to export');
+    }
+  };
+
+  const handleExportImage = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${design.name}-layout.png`;
+      a.click();
+      toast.success('Image exported');
+    } catch (error) {
+      toast.error('Failed to export image');
+    }
+  };
+
+  const handleUpdateStatus = async (newStatus) => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/designs/${designId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: newStatus })
+      });
+
+      if (response.ok) {
+        setDesign({ ...design, status: newStatus });
+        toast.success(`Status updated to ${newStatus}`);
+      }
+    } catch (error) {
+      toast.error('Failed to update status');
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
