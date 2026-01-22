@@ -602,6 +602,7 @@ async def create_custom_plant(plant_input: PlantCreate, request: Request, sessio
         "thriving_zones": plant_input.thriving_zones,
         "plant_type": plant_input.plant_type,
         "description": plant_input.description,
+        "custom_image": plant_input.custom_image,
         "is_custom": True,
         "user_id": user.user_id
     }
