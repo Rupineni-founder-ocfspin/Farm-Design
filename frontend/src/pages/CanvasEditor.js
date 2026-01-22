@@ -135,6 +135,8 @@ const CanvasEditor = () => {
       toast.success('Plant pasted');
     }
   };
+
+  const loadDesign = async () => {
     try {
       const response = await fetch(`${BACKEND_URL}/api/designs/${designId}`, {
         credentials: 'include'
@@ -142,7 +144,10 @@ const CanvasEditor = () => {
       if (response.ok) {
         const data = await response.json();
         setDesign(data);
-        setPlants(data.canvas_data?.plants || []);
+        const loadedPlants = data.canvas_data?.plants || [];
+        setPlants(loadedPlants);
+        setHistory([JSON.parse(JSON.stringify(loadedPlants))]);
+        setHistoryIndex(0);
         setGridSize(data.canvas_data?.grid_size || 1);
         setZoom(data.canvas_data?.zoom || 1);
         setPan(data.canvas_data?.pan || { x: 0, y: 0 });
