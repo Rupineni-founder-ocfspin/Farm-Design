@@ -58,6 +58,35 @@ class DesignUpdate(BaseModel):
     canvas_data: Optional[dict] = None
     status: Optional[str] = None
 
+class Plant(BaseModel):
+    plant_id: str
+    name: str
+    scientific_name: str
+    local_names: dict
+    canopy_diameter: float
+    recommended_spacing: float
+    water_needs: str
+    sun_needs: str
+    function_tags: List[str]
+    thriving_zones: List[str]
+    plant_type: str
+    is_custom: bool
+    description: str
+    user_id: Optional[str] = None
+
+class PlantCreate(BaseModel):
+    name: str
+    scientific_name: str
+    local_names: dict = {}
+    canopy_diameter: float
+    recommended_spacing: float
+    water_needs: str
+    sun_needs: str
+    function_tags: List[str] = []
+    thriving_zones: List[str]
+    plant_type: str
+    description: str = ""
+
 # Helper function to get user from session
 async def get_current_user(request: Request, session_token: Optional[str] = Cookie(None)) -> User:
     # Try cookie first, then Authorization header
