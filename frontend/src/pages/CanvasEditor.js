@@ -282,6 +282,8 @@ const CanvasEditor = () => {
   };
 
   const handleCanvasClick = (e) => {
+    if (isDraggingPlant) return;
+    
     const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left - pan.x) / zoom;
@@ -305,12 +307,54 @@ const CanvasEditor = () => {
   };
 
   const handleMouseDown = (e) => {
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left - pan.x) / zoom;
+    const y = (e.clientY - rect.top - pan.y) / zoom;
+
+    const cellSize = 40;
+    const clickedPlant = plants.find((plant) => {
+      const px = plant.x * cellSize;
+      const py = plant.y * cellSize;
+      const radius = (plant.canopy_diameter / 2) * (cellSize / gridSize);
+      const distance = Math.sqrt(Math.pow(x - px, 2) + Math.pow(y - py, 2));
+      return distance <= radius;
+    });
+
+    if (clickedPlant) {
+      // Start dragging plant
+      setIsDraggingPlant(true);
+      setDraggedPlant(clickedPlant);
+      setSelectedPlant(clickedPlant);
+      setDragStart({ x: e.clientX, y: e.clientY });
+    } else {
+      // Start panning canvas
+      setIsDragging(true);
+      setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+    }
   };
 
   const handleMouseMove = (e) => {
-    if (isDragging) {
+    if (isDraggingPlant && draggedPlant) {
+      const canvas = canvasRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const cellSize = 40;
+      
+      // Calculate new position in grid coordinates
+      const canvasX = (e.clientX - rect.left - pan.x) / zoom;
+      const canvasY = (e.clientY - rect.top - pan.y) / zoom;
+      const newGridX = Math.round(canvasX / cellSize);
+      const newGridY = Math.round(canvasY / cellSize);
+      
+      // Update plant position
+      setPlants(plants.map(p => 
+        p.id === draggedPlant.id 
+          ? { ...p, x: newGridX, y: newGridY }
+          : p
+      ));
+      setSelectedPlant({ ...draggedPlant, x: newGridX, y: newGridY });
+      setDraggedPlant({ ...draggedPlant, x: newGridX, y: newGridY });
+    } else if (isDragging) {
       setPan({
         x: e.clientX - dragStart.x,
         y: e.clientY - dragStart.y
@@ -319,7 +363,16 @@ const CanvasEditor = () => {
   };
 
   const handleMouseUp = () => {
+    if (isDraggingPlant) {
+      // Check for spacing issues after moving
+      const movedPlant = plants.find(p => p.id === draggedPlant?.id);
+      if (movedPlant && checkPlantOverlap(movedPlant, plants)) {
+        toast.warning('Warning: Plant spacing may be too close');
+      }
+    }
     setIsDragging(false);
+    setIsDraggingPlant(false);
+    setDraggedPlant(null);
   };
 
   const handleZoomIn = () => {
