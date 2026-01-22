@@ -332,7 +332,8 @@ const AddCustomPlantForm = ({ onSuccess }) => {
     function_tags: [],
     thriving_zones: ['11b'],
     plant_type: 'fruit_tree',
-    description: ''
+    description: '',
+    custom_image: ''
   });
 
   const handleSubmit = async (e) => {
@@ -349,7 +350,8 @@ const AddCustomPlantForm = ({ onSuccess }) => {
         toast.success('Custom plant added successfully');
         onSuccess();
       } else {
-        toast.error('Failed to add plant');
+        const data = await response.json();
+        toast.error(data.detail || 'Failed to add plant');
       }
     } catch (error) {
       toast.error('Failed to add plant');
