@@ -255,38 +255,86 @@ const CanvasEditor = () => {
       const hasOverlap = checkPlantOverlap(plant, plants);
       const isSelected = selectedPlant?.id === plant.id;
 
-      // Draw planting cell (square)
-      ctx.strokeStyle = isSelected ? '#10b981' : (hasOverlap && showSpacingWarnings ? '#ef4444' : '#94a3b8');
-      ctx.lineWidth = 2 / zoom;
-      ctx.strokeRect(x - cellSize/2, y - cellSize/2, cellSize, cellSize);
-
-      // Draw canopy (circle)
-      ctx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.3)' : (hasOverlap && showSpacingWarnings ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)');
-      ctx.strokeStyle = hasOverlap && showSpacingWarnings ? '#ef4444' : '#10b981';
-      ctx.lineWidth = 2 / zoom;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-
-      // Draw center point
-      ctx.fillStyle = '#059669';
-      ctx.beginPath();
-      ctx.arc(x, y, 3 / zoom, 0, 2 * Math.PI);
-      ctx.fill();
-
-      // Draw label
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `${12 / zoom}px Inter, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(plant.name, x, y - radius - 8 / zoom);
-      ctx.fillText(`${plant.canopy_diameter}m`, x, y + radius + 12 / zoom);
+      if (plant.custom_image) {
+        // Draw custom image if available
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = plant.custom_image;
+        
+        const imgSize = radius * 2;
+        
+        // Draw selection highlight
+        if (isSelected) {
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3 / zoom;
+          ctx.strokeRect(x - imgSize/2 - 5/zoom, y - imgSize/2 - 5/zoom, imgSize + 10/zoom, imgSize + 10/zoom);
+        }
+        
+        // Draw image
+        try {
+          ctx.drawImage(img, x - imgSize/2, y - imgSize/2, imgSize, imgSize);
+        } catch (e) {
+          // Fallback to circle if image fails to load
+          drawDefaultPlantShape();
+        }
+        
+        // Draw center point
+        ctx.fillStyle = '#059669';
+        ctx.beginPath();
+        ctx.arc(x, y, 3 / zoom, 0, 2 * Math.PI);
+        ctx.fill();
+        
+        // Draw label below image
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `${12 / zoom}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(plant.name, x, y + imgSize/2 + 15 / zoom);
+        
+        // Draw overlap warning icon
+        if (hasOverlap && showSpacingWarnings) {
+          ctx.fillStyle = '#ef4444';
+          ctx.font = `bold ${14 / zoom}px Arial`;
+          ctx.fillText('⚠', x + imgSize/2 - 10 / zoom, y - imgSize/2 + 10 / zoom);
+        }
+      } else {
+        // Draw default circle/square representation
+        drawDefaultPlantShape();
+      }
       
-      // Draw overlap warning icon
-      if (hasOverlap && showSpacingWarnings) {
-        ctx.fillStyle = '#ef4444';
-        ctx.font = `bold ${14 / zoom}px Arial`;
-        ctx.fillText('⚠', x + radius - 10 / zoom, y - radius + 10 / zoom);
+      function drawDefaultPlantShape() {
+        // Draw planting cell (square)
+        ctx.strokeStyle = isSelected ? '#10b981' : (hasOverlap && showSpacingWarnings ? '#ef4444' : '#94a3b8');
+        ctx.lineWidth = 2 / zoom;
+        ctx.strokeRect(x - cellSize/2, y - cellSize/2, cellSize, cellSize);
+
+        // Draw canopy (circle)
+        ctx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.3)' : (hasOverlap && showSpacingWarnings ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)');
+        ctx.strokeStyle = hasOverlap && showSpacingWarnings ? '#ef4444' : '#10b981';
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.stroke();
+
+        // Draw center point
+        ctx.fillStyle = '#059669';
+        ctx.beginPath();
+        ctx.arc(x, y, 3 / zoom, 0, 2 * Math.PI);
+        ctx.fill();
+
+        // Draw label
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `${12 / zoom}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(plant.name, x, y - radius - 8 / zoom);
+        ctx.fillText(`${plant.canopy_diameter}m`, x, y + radius + 12 / zoom);
+        
+        // Draw overlap warning icon
+        if (hasOverlap && showSpacingWarnings) {
+          ctx.fillStyle = '#ef4444';
+          ctx.font = `bold ${14 / zoom}px Arial`;
+          ctx.fillText('⚠', x + radius - 10 / zoom, y - radius + 10 / zoom);
+        }
       }
     });
 
