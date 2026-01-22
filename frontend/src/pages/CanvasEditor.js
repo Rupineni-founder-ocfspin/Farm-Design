@@ -458,14 +458,15 @@ const CanvasEditor = () => {
       return distance <= radius;
     });
 
-    if (clickedPlant) {
-      // Start dragging plant
+    if (clickedPlant && e.button === 0) {
+      // Left click on plant - start dragging plant
+      e.preventDefault();
       setIsDraggingPlant(true);
       setDraggedPlant(clickedPlant);
       setSelectedPlant(clickedPlant);
       setDragStart({ x: e.clientX, y: e.clientY });
-    } else {
-      // Start panning canvas
+    } else if (e.button === 0) {
+      // Left click on empty space - start panning canvas
       setIsDragging(true);
       setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
     }
