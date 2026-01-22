@@ -273,12 +273,9 @@ const CanvasEditor = () => {
       const hasOverlap = checkPlantOverlap(plant, plants);
       const isSelected = selectedPlant?.id === plant.id;
 
-      if (plant.custom_image) {
-        // Draw custom image if available
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = plant.custom_image;
-        
+      if (plant.custom_image && plantImages[plant.id]) {
+        // Draw custom image if available and loaded
+        const img = plantImages[plant.id];
         const imgSize = radius * 2;
         
         // Draw selection highlight
@@ -289,12 +286,19 @@ const CanvasEditor = () => {
         }
         
         // Draw image
-        try {
-          ctx.drawImage(img, x - imgSize/2, y - imgSize/2, imgSize, imgSize);
-        } catch (e) {
-          // Fallback to circle if image fails to load
-          drawDefaultPlantShape();
-        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.clip();
+        ctx.drawImage(img, x - imgSize/2, y - imgSize/2, imgSize, imgSize);
+        ctx.restore();
+        
+        // Draw border around image
+        ctx.strokeStyle = isSelected ? '#10b981' : (hasOverlap && showSpacingWarnings ? '#ef4444' : '#94a3b8');
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.stroke();
         
         // Draw center point
         ctx.fillStyle = '#059669';
@@ -306,13 +310,13 @@ const CanvasEditor = () => {
         ctx.fillStyle = '#0f172a';
         ctx.font = `${12 / zoom}px Inter, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(plant.name, x, y + imgSize/2 + 15 / zoom);
+        ctx.fillText(plant.name, x, y + radius + 15 / zoom);
         
         // Draw overlap warning icon
         if (hasOverlap && showSpacingWarnings) {
           ctx.fillStyle = '#ef4444';
           ctx.font = `bold ${14 / zoom}px Arial`;
-          ctx.fillText('⚠', x + imgSize/2 - 10 / zoom, y - imgSize/2 + 10 / zoom);
+          ctx.fillText('⚠', x + radius - 10 / zoom, y - radius + 10 / zoom);
         }
       } else {
         // Draw default circle/square representation
