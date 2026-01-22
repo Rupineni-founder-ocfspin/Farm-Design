@@ -292,6 +292,22 @@ const PlantsLibraryPage = () => {
                           )}
                         </div>
                       </TableCell>
+                      <TableCell className="text-center">
+                        {plant.is_custom && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeletePlant(plant.plant_id, plant.name)}
+                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                            data-testid={`delete-plant-${plant.plant_id}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
+                        {!plant.is_custom && (
+                          <span className="text-xs text-slate-400">System</span>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
