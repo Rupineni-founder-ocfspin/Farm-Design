@@ -553,8 +553,46 @@ const CanvasEditor = () => {
       // Calculate new position in grid coordinates (free movement, no snapping)
       const canvasX = (e.clientX - rect.left - pan.x) / zoom;
       const canvasY = (e.clientY - rect.top - pan.y) / zoom;
-      const newGridX = canvasX / cellSize;
-      const newGridY = canvasY / cellSize;
+      let newGridX = canvasX / cellSize;
+      let newGridY = canvasY / cellSize;
+      
+      // Snap to plant feature
+      let suggestion = null;
+      if (snapToPlant) {
+        const snapDistance = 50 / zoom; // pixels
+        for (let otherPlant of plants) {
+          if (otherPlant.id === draggedPlant.id) continue;
+          
+          const recommendedSpacing = ((draggedPlant.recommended_spacing || draggedPlant.canopy_diameter) + 
+                                     (otherPlant.recommended_spacing || otherPlant.canopy_diameter)) / 2;
+          const recommendedGridDistance = recommendedSpacing / gridSize;
+          
+          // Calculate vector from other plant at recommended distance
+          const dx = newGridX - otherPlant.x;
+          const dy = newGridY - otherPlant.y;
+          const currentDistance = Math.sqrt(dx * dx + dy * dy);
+          
+          // If within snap range, suggest snap position
+          if (Math.abs(currentDistance - recommendedGridDistance) < snapDistance / cellSize) {
+            const angle = Math.atan2(dy, dx);
+            const snapX = otherPlant.x + Math.cos(angle) * recommendedGridDistance;
+            const snapY = otherPlant.y + Math.sin(angle) * recommendedGridDistance;
+            
+            suggestion = {
+              x: snapX,
+              y: snapY,
+              fromPlant: otherPlant.name,
+              distance: recommendedSpacing
+            };
+            
+            newGridX = snapX;
+            newGridY = snapY;
+            break;
+          }
+        }
+      }
+      
+      setSnapSuggestion(suggestion);
       
       // Update plant position with precise decimal values (no rounding)
       setPlants(plants.map(p => 
