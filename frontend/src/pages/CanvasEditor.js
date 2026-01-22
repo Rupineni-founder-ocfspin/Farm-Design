@@ -1137,6 +1137,78 @@ const CanvasEditor = () => {
           </Card>
         </main>
       </div>
+
+      {/* Phase 5: Replication Dialog */}
+      <Dialog open={showReplicationDialog} onOpenChange={setShowReplicationDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Template Replication Report</DialogTitle>
+            <DialogDescription>
+              Calculated for farm boundary area
+            </DialogDescription>
+          </DialogHeader>
+          {replicationData && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Card className="p-4">
+                  <div className="text-sm text-slate-600">Template Size</div>
+                  <div className="text-2xl font-bold text-emerald-600">
+                    {replicationData.template_dimensions.width.toFixed(1)}m × {replicationData.template_dimensions.height.toFixed(1)}m
+                  </div>
+                  <div className="text-xs text-slate-500">{replicationData.template_area_sqm.toFixed(0)} m²</div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-sm text-slate-600">Number of Templates</div>
+                  <div className="text-2xl font-bold text-emerald-600">
+                    {replicationData.num_templates}
+                  </div>
+                  <div className="text-xs text-slate-500">{replicationData.coverage_percentage.toFixed(1)}% coverage</div>
+                </Card>
+              </div>
+
+              <div>
+                <h3 className="font-semibold mb-2">Plants Per Template</h3>
+                <div className="bg-slate-50 p-4 rounded-lg space-y-2">
+                  {Object.entries(replicationData.plant_counts_per_template).map(([name, count]) => (
+                    <div key={name} className="flex justify-between text-sm">
+                      <span>{name}</span>
+                      <span className="font-medium">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-semibold mb-2">Total Plant Requirements</h3>
+                <div className="bg-emerald-50 p-4 rounded-lg space-y-2">
+                  {Object.entries(replicationData.total_plant_counts).map(([name, count]) => (
+                    <div key={name} className="flex justify-between text-sm">
+                      <span className="font-medium">{name}</span>
+                      <span className="font-bold text-emerald-700">{count} plants</span>
+                    </div>
+                  ))}
+                  <div className="border-t pt-2 mt-2">
+                    <div className="flex justify-between font-bold">
+                      <span>Total Plants</span>
+                      <span className="text-emerald-700">
+                        {Object.values(replicationData.total_plant_counts).reduce((a, b) => a + b, 0)} plants
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                onClick={() => handleExportDesign('plant_list')}
+                className="w-full bg-emerald-600 hover:bg-emerald-700"
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Export Complete Shopping List
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
