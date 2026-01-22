@@ -607,7 +607,13 @@ const CanvasEditor = () => {
                     </div>
                     {(selectedPlant.plant_type === 'climber' || selectedPlant.plant_type === 'ground_cover') && (
                       <div className="pt-2 border-t">
-                        <p className="text-xs text-emerald-600 bg-emerald-50 p-2 rounded">✓ Can overlap with other plants</p>
+                        <p className="text-xs text-emerald-600 bg-emerald-50 p-2 rounded">
+                          ✓ Can overlap with trees/shrubs
+                          {selectedPlant.plant_type === 'climber' && <br />}
+                          {selectedPlant.plant_type === 'climber' && '⚠ Cannot overlap other climbers'}
+                          {selectedPlant.plant_type === 'ground_cover' && <br />}
+                          {selectedPlant.plant_type === 'ground_cover' && '⚠ Cannot overlap other ground cover'}
+                        </p>
                       </div>
                     )}
                     <div className="pt-2 border-t">
