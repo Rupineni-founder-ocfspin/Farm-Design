@@ -57,6 +57,45 @@ class DesignUpdate(BaseModel):
     name: Optional[str] = None
     canvas_data: Optional[dict] = None
     status: Optional[str] = None
+    client_id: Optional[str] = None
+
+class Client(BaseModel):
+    client_id: str
+    user_id: str
+    name: str
+    location: str
+    contact_info: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+class ClientCreate(BaseModel):
+    name: str
+    location: str
+    contact_info: Optional[str] = None
+    notes: Optional[str] = None
+
+class ClientUpdate(BaseModel):
+    name: Optional[str] = None
+    location: Optional[str] = None
+    contact_info: Optional[str] = None
+    notes: Optional[str] = None
+
+class Boundary(BaseModel):
+    boundary_id: str
+    client_id: str
+    user_id: str
+    coordinates: List[List[float]]  # [[lat, lng], [lat, lng], ...]
+    area_sqm: float
+    area_hectares: float
+    perimeter_m: float
+    created_at: datetime
+    input_method: str  # gps, map_draw, kml_upload
+
+class BoundaryCreate(BaseModel):
+    client_id: str
+    coordinates: List[List[float]]
+    input_method: str
 
 class Plant(BaseModel):
     plant_id: str
