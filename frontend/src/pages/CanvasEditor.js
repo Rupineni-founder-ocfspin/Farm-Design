@@ -30,6 +30,8 @@ const CanvasEditor = () => {
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [clipboard, setClipboard] = useState(null);
   const [plantImages, setPlantImages] = useState({});
+  const [snapToPlant, setSnapToPlant] = useState(true);
+  const [snapSuggestion, setSnapSuggestion] = useState(null);
 
   useEffect(() => {
     loadDesign();
