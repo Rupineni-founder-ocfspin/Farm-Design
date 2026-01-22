@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Cookie, Response, Request
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +7,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import httpx
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,46 +26,249 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Pydantic Models
+class User(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+class SessionData(BaseModel):
+    session_token: str
+    user: User
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class Design(BaseModel):
+    design_id: str
+    user_id: str
+    client_id: Optional[str] = None
+    name: str
+    canvas_data: dict
+    created_at: datetime
+    updated_at: datetime
+    status: str = "draft"  # draft, active, archived
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class DesignCreate(BaseModel):
+    name: str
+    client_id: Optional[str] = None
+    canvas_data: dict = {}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+class DesignUpdate(BaseModel):
+    name: Optional[str] = None
+    canvas_data: Optional[dict] = None
+    status: Optional[str] = None
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+# Helper function to get user from session
+async def get_current_user(request: Request, session_token: Optional[str] = Cookie(None)) -> User:
+    # Try cookie first, then Authorization header
+    token = session_token
+    if not token:
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ')[1]
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
     
-    return status_checks
+    # Find session in database
+    session_doc = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session_doc:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    
+    # Check expiration
+    expires_at = session_doc["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    
+    # Get user data
+    user_doc = await db.users.find_one({"user_id": session_doc["user_id"]}, {"_id": 0})
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="User not found")
+    
+    # Convert datetime if string
+    if isinstance(user_doc.get('created_at'), str):
+        user_doc['created_at'] = datetime.fromisoformat(user_doc['created_at'])
+    
+    return User(**user_doc)
+
+# Authentication endpoints
+@api_router.post("/auth/session")
+async def create_session(session_id: str, response: Response):
+    """Exchange session_id for session_token and user data"""
+    try:
+        # Call Emergent Auth API
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(
+                "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+                headers={"X-Session-ID": session_id},
+                timeout=10.0
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        
+        # Extract user info
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        email = data.get("email")
+        name = data.get("name")
+        picture = data.get("picture")
+        session_token = data.get("session_token")
+        
+        # Check if user exists
+        existing_user = await db.users.find_one({"email": email}, {"_id": 0})
+        if existing_user:
+            user_id = existing_user["user_id"]
+            # Update user info
+            await db.users.update_one(
+                {"user_id": user_id},
+                {"$set": {"name": name, "picture": picture}}
+            )
+        else:
+            # Create new user
+            user_doc = {
+                "user_id": user_id,
+                "email": email,
+                "name": name,
+                "picture": picture,
+                "created_at": datetime.now(timezone.utc)
+            }
+            await db.users.insert_one(user_doc)
+        
+        # Store session
+        session_doc = {
+            "user_id": user_id,
+            "session_token": session_token,
+            "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+            "created_at": datetime.now(timezone.utc)
+        }
+        await db.user_sessions.insert_one(session_doc)
+        
+        # Set httpOnly cookie
+        response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            path="/",
+            max_age=7*24*60*60
+        )
+        
+        # Get user data
+        user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+        return {"user": user_doc}
+        
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=400, detail=f"Auth error: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Server error: {str(e)}")
+
+@api_router.get("/auth/me")
+async def get_me(request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get current user from session"""
+    user = await get_current_user(request, session_token)
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response, session_token: Optional[str] = Cookie(None)):
+    """Logout user and clear session"""
+    token = session_token
+    if not token:
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ')[1]
+    
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out successfully"}
+
+# Design endpoints
+@api_router.post("/designs", response_model=Design)
+async def create_design(design_input: DesignCreate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Create a new design"""
+    user = await get_current_user(request, session_token)
+    
+    design_id = f"design_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    design_doc = {
+        "design_id": design_id,
+        "user_id": user.user_id,
+        "client_id": design_input.client_id,
+        "name": design_input.name,
+        "canvas_data": design_input.canvas_data,
+        "created_at": now,
+        "updated_at": now,
+        "status": "draft"
+    }
+    
+    await db.designs.insert_one(design_doc)
+    design_doc_clean = await db.designs.find_one({"design_id": design_id}, {"_id": 0})
+    
+    return Design(**design_doc_clean)
+
+@api_router.get("/designs", response_model=List[Design])
+async def get_designs(request: Request, session_token: Optional[str] = Cookie(None), status: Optional[str] = None):
+    """Get all designs for current user"""
+    user = await get_current_user(request, session_token)
+    
+    query = {"user_id": user.user_id}
+    if status:
+        query["status"] = status
+    
+    designs = await db.designs.find(query, {"_id": 0}).sort("updated_at", -1).to_list(1000)
+    return [Design(**d) for d in designs]
+
+@api_router.get("/designs/{design_id}", response_model=Design)
+async def get_design(design_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get a specific design"""
+    user = await get_current_user(request, session_token)
+    
+    design_doc = await db.designs.find_one({"design_id": design_id, "user_id": user.user_id}, {"_id": 0})
+    if not design_doc:
+        raise HTTPException(status_code=404, detail="Design not found")
+    
+    return Design(**design_doc)
+
+@api_router.put("/designs/{design_id}", response_model=Design)
+async def update_design(design_id: str, design_update: DesignUpdate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Update a design"""
+    user = await get_current_user(request, session_token)
+    
+    # Check if design exists and belongs to user
+    design_doc = await db.designs.find_one({"design_id": design_id, "user_id": user.user_id}, {"_id": 0})
+    if not design_doc:
+        raise HTTPException(status_code=404, detail="Design not found")
+    
+    # Build update dict
+    update_data = {"updated_at": datetime.now(timezone.utc)}
+    if design_update.name is not None:
+        update_data["name"] = design_update.name
+    if design_update.canvas_data is not None:
+        update_data["canvas_data"] = design_update.canvas_data
+    if design_update.status is not None:
+        update_data["status"] = design_update.status
+    
+    await db.designs.update_one({"design_id": design_id}, {"$set": update_data})
+    
+    updated_doc = await db.designs.find_one({"design_id": design_id}, {"_id": 0})
+    return Design(**updated_doc)
+
+@api_router.delete("/designs/{design_id}")
+async def delete_design(design_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Delete a design"""
+    user = await get_current_user(request, session_token)
+    
+    result = await db.designs.delete_one({"design_id": design_id, "user_id": user.user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Design not found")
+    
+    return {"message": "Design deleted successfully"}
 
 # Include the router in the main app
 app.include_router(api_router)
