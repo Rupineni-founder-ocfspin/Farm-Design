@@ -125,6 +125,75 @@ const PlantsLibraryPage = () => {
     }
   };
 
+  const handleCSVUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploadingCSV(true);
+    const reader = new FileReader();
+    
+    reader.onload = async (event) => {
+      try {
+        const csv = event.target.result;
+        const lines = csv.split('\n');
+        const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+        
+        let successCount = 0;
+        let errorCount = 0;
+        
+        for (let i = 1; i < lines.length; i++) {
+          if (!lines[i].trim()) continue;
+          
+          const values = lines[i].split(',').map(v => v.trim().replace(/"/g, ''));
+          const plantData = {
+            name: values[0] || '',
+            scientific_name: values[1] || '',
+            local_names: {
+              telugu: values[2] || '',
+              hindi: values[3] || ''
+            },
+            plant_type: values[4]?.replace(' ', '_').toLowerCase() || 'fruit_tree',
+            canopy_diameter: parseFloat(values[5]) || 5,
+            recommended_spacing: parseFloat(values[6]) || 6,
+            water_needs: values[7]?.toLowerCase() || 'moderate',
+            sun_needs: values[8]?.replace(' ', '_').toLowerCase() || 'full_sun',
+            thriving_zones: values[9] ? values[9].split(';').map(z => z.trim()) : ['11b'],
+            function_tags: values[10] ? values[10].split(';').map(t => t.trim()) : [],
+            description: values[11] || '',
+            custom_image: values[12] || ''
+          };
+          
+          try {
+            const response = await fetch(`${BACKEND_URL}/api/plants`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(plantData)
+            });
+            
+            if (response.ok) {
+              successCount++;
+            } else {
+              errorCount++;
+            }
+          } catch (error) {
+            errorCount++;
+          }
+        }
+        
+        toast.success(`Imported ${successCount} plants. ${errorCount} failed.`);
+        loadPlants();
+      } catch (error) {
+        toast.error('Failed to parse CSV file');
+      } finally {
+        setUploadingCSV(false);
+        e.target.value = '';
+      }
+    };
+    
+    reader.readAsText(file);
+  };
+
   const handleLogout = async () => {
     try {
       await fetch(`${BACKEND_URL}/api/auth/logout`, {
