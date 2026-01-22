@@ -77,7 +77,7 @@ const CanvasEditor = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedPlant, clipboard, historyIndex, history]);
+  }, [selectedPlant, clipboard, historyIndex, history, plants]);
 
   const saveToHistory = (newPlants) => {
     const newHistory = history.slice(0, historyIndex + 1);
