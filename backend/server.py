@@ -338,6 +338,195 @@ async def delete_design(design_id: str, request: Request, session_token: Optiona
     
     return {"message": "Design deleted successfully"}
 
+# Helper function for area calculation
+def calculate_polygon_area(coordinates: List[List[float]]) -> tuple:
+    """Calculate area and perimeter of polygon from coordinates using Haversine formula"""
+    from math import radians, sin, cos, sqrt, atan2
+    
+    if len(coordinates) < 3:
+        return 0.0, 0.0, 0.0
+    
+    # Earth radius in meters
+    R = 6371000
+    
+    # Calculate area using spherical excess formula
+    def haversine_distance(coord1, coord2):
+        lat1, lon1 = radians(coord1[0]), radians(coord1[1])
+        lat2, lon2 = radians(coord2[0]), radians(coord2[1])
+        dlat = lat2 - lat1
+        dlon = lon2 - lon1
+        a = sin(dlat/2)**2 + cos(lat1) * cos(lat2) * sin(dlon/2)**2
+        c = 2 * atan2(sqrt(a), sqrt(1-a))
+        return R * c
+    
+    # Calculate perimeter
+    perimeter = 0.0
+    for i in range(len(coordinates)):
+        p1 = coordinates[i]
+        p2 = coordinates[(i + 1) % len(coordinates)]
+        perimeter += haversine_distance(p1, p2)
+    
+    # Approximate area calculation (simplified)
+    area = 0.0
+    for i in range(len(coordinates)):
+        j = (i + 1) % len(coordinates)
+        area += coordinates[i][1] * coordinates[j][0]
+        area -= coordinates[j][1] * coordinates[i][0]
+    
+    area = abs(area) / 2.0
+    # Convert to square meters (rough approximation)
+    area_sqm = area * (111320 ** 2) * cos(radians(coordinates[0][0]))
+    area_hectares = area_sqm / 10000
+    
+    return area_sqm, area_hectares, perimeter
+
+# Client endpoints
+@api_router.post("/clients", response_model=Client)
+async def create_client(client_input: ClientCreate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Create a new client"""
+    user = await get_current_user(request, session_token)
+    
+    client_id = f"client_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    client_doc = {
+        "client_id": client_id,
+        "user_id": user.user_id,
+        "name": client_input.name,
+        "location": client_input.location,
+        "contact_info": client_input.contact_info,
+        "notes": client_input.notes,
+        "created_at": now,
+        "updated_at": now
+    }
+    
+    await db.clients.insert_one(client_doc)
+    client_doc_clean = await db.clients.find_one({"client_id": client_id}, {"_id": 0})
+    
+    return Client(**client_doc_clean)
+
+@api_router.get("/clients", response_model=List[Client])
+async def get_clients(request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get all clients for current user"""
+    user = await get_current_user(request, session_token)
+    
+    clients = await db.clients.find({"user_id": user.user_id}, {"_id": 0}).sort("name", 1).to_list(1000)
+    return [Client(**c) for c in clients]
+
+@api_router.get("/clients/{client_id}", response_model=Client)
+async def get_client(client_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get a specific client"""
+    user = await get_current_user(request, session_token)
+    
+    client_doc = await db.clients.find_one({"client_id": client_id, "user_id": user.user_id}, {"_id": 0})
+    if not client_doc:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    return Client(**client_doc)
+
+@api_router.put("/clients/{client_id}", response_model=Client)
+async def update_client(client_id: str, client_update: ClientUpdate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Update a client"""
+    user = await get_current_user(request, session_token)
+    
+    client_doc = await db.clients.find_one({"client_id": client_id, "user_id": user.user_id}, {"_id": 0})
+    if not client_doc:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    update_data = {"updated_at": datetime.now(timezone.utc)}
+    if client_update.name is not None:
+        update_data["name"] = client_update.name
+    if client_update.location is not None:
+        update_data["location"] = client_update.location
+    if client_update.contact_info is not None:
+        update_data["contact_info"] = client_update.contact_info
+    if client_update.notes is not None:
+        update_data["notes"] = client_update.notes
+    
+    await db.clients.update_one({"client_id": client_id}, {"$set": update_data})
+    
+    updated_doc = await db.clients.find_one({"client_id": client_id}, {"_id": 0})
+    return Client(**updated_doc)
+
+@api_router.delete("/clients/{client_id}")
+async def delete_client(client_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Delete a client"""
+    user = await get_current_user(request, session_token)
+    
+    result = await db.clients.delete_one({"client_id": client_id, "user_id": user.user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    # Also delete associated boundaries and designs
+    await db.boundaries.delete_many({"client_id": client_id})
+    await db.designs.delete_many({"client_id": client_id})
+    
+    return {"message": "Client deleted successfully"}
+
+# Boundary endpoints
+@api_router.post("/boundaries", response_model=Boundary)
+async def create_boundary(boundary_input: BoundaryCreate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Create a boundary for a client"""
+    user = await get_current_user(request, session_token)
+    
+    # Verify client belongs to user
+    client_doc = await db.clients.find_one({"client_id": boundary_input.client_id, "user_id": user.user_id})
+    if not client_doc:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    # Calculate area and perimeter
+    area_sqm, area_hectares, perimeter_m = calculate_polygon_area(boundary_input.coordinates)
+    
+    boundary_id = f"boundary_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    boundary_doc = {
+        "boundary_id": boundary_id,
+        "client_id": boundary_input.client_id,
+        "user_id": user.user_id,
+        "coordinates": boundary_input.coordinates,
+        "area_sqm": area_sqm,
+        "area_hectares": area_hectares,
+        "perimeter_m": perimeter_m,
+        "input_method": boundary_input.input_method,
+        "created_at": now
+    }
+    
+    await db.boundaries.insert_one(boundary_doc)
+    boundary_doc_clean = await db.boundaries.find_one({"boundary_id": boundary_id}, {"_id": 0})
+    
+    return Boundary(**boundary_doc_clean)
+
+@api_router.get("/boundaries/client/{client_id}", response_model=List[Boundary])
+async def get_client_boundaries(client_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get all boundaries for a client"""
+    user = await get_current_user(request, session_token)
+    
+    boundaries = await db.boundaries.find({"client_id": client_id, "user_id": user.user_id}, {"_id": 0}).to_list(1000)
+    return [Boundary(**b) for b in boundaries]
+
+@api_router.get("/boundaries/{boundary_id}", response_model=Boundary)
+async def get_boundary(boundary_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get a specific boundary"""
+    user = await get_current_user(request, session_token)
+    
+    boundary_doc = await db.boundaries.find_one({"boundary_id": boundary_id, "user_id": user.user_id}, {"_id": 0})
+    if not boundary_doc:
+        raise HTTPException(status_code=404, detail="Boundary not found")
+    
+    return Boundary(**boundary_doc)
+
+@api_router.delete("/boundaries/{boundary_id}")
+async def delete_boundary(boundary_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Delete a boundary"""
+    user = await get_current_user(request, session_token)
+    
+    result = await db.boundaries.delete_one({"boundary_id": boundary_id, "user_id": user.user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Boundary not found")
+    
+    return {"message": "Boundary deleted successfully"}
+
 # Plant Library endpoints
 @api_router.get("/plants", response_model=List[Plant])
 async def get_plants(
