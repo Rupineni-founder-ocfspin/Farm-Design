@@ -26,6 +26,9 @@ const CanvasEditor = () => {
   const [isDraggingPlant, setIsDraggingPlant] = useState(false);
   const [draggedPlant, setDraggedPlant] = useState(null);
   const [showSpacingWarnings, setShowSpacingWarnings] = useState(true);
+  const [history, setHistory] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [clipboard, setClipboard] = useState(null);
 
   useEffect(() => {
     loadDesign();
