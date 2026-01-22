@@ -39,7 +39,24 @@ const CanvasEditor = () => {
     if (canvasRef.current && design) {
       drawCanvas();
     }
-  }, [zoom, pan, plants, selectedPlant, gridSize]);
+  }, [zoom, pan, plants, selectedPlant, gridSize, plantImages]);
+
+  useEffect(() => {
+    // Preload custom images
+    plants.forEach(plant => {
+      if (plant.custom_image && !plantImages[plant.id]) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          setPlantImages(prev => ({ ...prev, [plant.id]: img }));
+        };
+        img.onerror = () => {
+          console.error(`Failed to load image for ${plant.name}`);
+        };
+        img.src = plant.custom_image;
+      }
+    });
+  }, [plants]);
 
   useEffect(() => {
     // Keyboard shortcuts
