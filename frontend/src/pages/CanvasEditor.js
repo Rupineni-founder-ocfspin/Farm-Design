@@ -918,6 +918,24 @@ const CanvasEditor = () => {
               <PlantDropdown onSelectPlant={handlePlantSelect} />
             </div>
 
+            {/* Phase 6: Project Status */}
+            <div className="border-t pt-6">
+              <h2 className="text-sm font-semibold text-slate-900 mb-4">Project Status</h2>
+              <Select value={design?.status || 'draft'} onValueChange={handleUpdateStatus}>
+                <SelectTrigger data-testid="status-selector">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="presented">Presented</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="implemented">Implemented</SelectItem>
+                  <SelectItem value="archived">Archived</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             {/* Canvas Controls */}
             <div className="border-t pt-6">
               <h2 className="text-sm font-semibold text-slate-900 mb-4">Canvas Controls</h2>
