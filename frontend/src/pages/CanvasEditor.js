@@ -854,13 +854,57 @@ const CanvasEditor = () => {
                 <Clipboard className="w-4 h-4" />
               </Button>
             </div>
+            
+            {/* Phase 5: Template Replication */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleReplicateTemplate}
+              title="Calculate template replication"
+              data-testid="replicate-button"
+            >
+              <Calculator className="w-4 h-4 mr-1" />
+              Replicate
+            </Button>
+            
+            {/* Phase 7: Export */}
+            <div className="flex items-center gap-1 mr-2 border-l pl-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportImage}
+                title="Export as Image"
+                data-testid="export-image-button"
+              >
+                <ImageIcon className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleExportDesign('plant_list')}
+                title="Export Plant List"
+                data-testid="export-list-button"
+              >
+                <FileText className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleExportDesign('json')}
+                title="Export Design Data"
+                data-testid="export-json-button"
+              >
+                <Download className="w-4 h-4" />
+              </Button>
+            </div>
+            
             <Button
               onClick={saveDesign}
               className="bg-emerald-600 hover:bg-emerald-700 gap-2"
               data-testid="save-button"
             >
               <Save className="w-4 h-4" />
-              Save Design
+              Save
             </Button>
           </div>
         </div>
