@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import CanvasEditor from "@/pages/CanvasEditor";
+import PlantsLibraryPage from "@/pages/PlantsLibraryPage";
 import AuthCallback from "@/pages/AuthCallback";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { Toaster } from "@/components/ui/sonner";
@@ -23,6 +24,11 @@ function AppRouter() {
         <Route path="/dashboard" element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/plants-library" element={
+          <ProtectedRoute>
+            <PlantsLibraryPage />
           </ProtectedRoute>
         } />
         <Route path="/editor/:designId" element={
