@@ -532,15 +532,20 @@ const CanvasEditor = () => {
       canopy_diameter: libraryPlant.canopy_diameter,
       recommended_spacing: libraryPlant.recommended_spacing,
       plant_type: libraryPlant.plant_type,
+      custom_image: libraryPlant.custom_image,
       x: 10 + plants.length * 3,
       y: 10 + plants.length * 3
     };
-    setPlants([...plants, newPlant]);
+    const newPlants = [...plants, newPlant];
+    setPlants(newPlants);
+    saveToHistory(newPlants);
   };
 
   const handleDeletePlant = () => {
     if (selectedPlant) {
-      setPlants(plants.filter(p => p.id !== selectedPlant.id));
+      const newPlants = plants.filter(p => p.id !== selectedPlant.id);
+      setPlants(newPlants);
+      saveToHistory(newPlants);
       setSelectedPlant(null);
       toast.success('Plant removed from canvas');
     }
