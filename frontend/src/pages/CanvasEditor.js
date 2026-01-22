@@ -375,13 +375,13 @@ const CanvasEditor = () => {
       const rect = canvas.getBoundingClientRect();
       const cellSize = 40;
       
-      // Calculate new position in grid coordinates
+      // Calculate new position in grid coordinates (free movement, no snapping)
       const canvasX = (e.clientX - rect.left - pan.x) / zoom;
       const canvasY = (e.clientY - rect.top - pan.y) / zoom;
-      const newGridX = Math.round(canvasX / cellSize);
-      const newGridY = Math.round(canvasY / cellSize);
+      const newGridX = canvasX / cellSize;
+      const newGridY = canvasY / cellSize;
       
-      // Update plant position
+      // Update plant position with precise decimal values (no rounding)
       setPlants(plants.map(p => 
         p.id === draggedPlant.id 
           ? { ...p, x: newGridX, y: newGridY }
