@@ -501,6 +501,60 @@ const CanvasEditor = () => {
                   </div>
                 </div>
 
+                {/* Phase 3: Spacing Validation */}
+                <div className="border-t pt-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-sm font-semibold text-slate-900">Spacing Validation</h2>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showSpacingWarnings}
+                        onChange={(e) => setShowSpacingWarnings(e.target.checked)}
+                        className="rounded"
+                        data-testid="spacing-warnings-toggle"
+                      />
+                      <span className="text-xs text-slate-600">Show warnings</span>
+                    </label>
+                  </div>
+                  {plants.length >= 2 && (() => {
+                    const issues = getSpacingValidation();
+                    return (
+                      <div className="space-y-2">
+                        {issues.length === 0 ? (
+                          <div className="text-xs text-emerald-600 bg-emerald-50 p-3 rounded-lg">
+                            ✓ All plants have adequate spacing
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {issues.map((issue, idx) => (
+                              <div 
+                                key={idx} 
+                                className={`text-xs p-3 rounded-lg ${
+                                  issue.severity === 'critical' 
+                                    ? 'bg-red-50 text-red-700 border border-red-200' 
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}
+                                data-testid={`spacing-issue-${idx}`}
+                              >
+                                <div className="font-semibold mb-1">
+                                  {issue.severity === 'critical' ? '⚠ Critical' : '⚠ Warning'}
+                                </div>
+                                <div>{issue.plant1} ↔ {issue.plant2}</div>
+                                <div className="mt-1">
+                                  Actual: {issue.actual}m | Recommended: {issue.recommended}m
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  {plants.length < 2 && (
+                    <p className="text-xs text-slate-500">Add 2+ plants to see spacing validation</p>
+                  )}
+                </div>
+
                 {selectedPlant && (
                   <div className="border-t pt-6">
                     <h2 className="text-sm font-semibold text-slate-900 mb-4">Selected Plant</h2>
@@ -515,8 +569,15 @@ const CanvasEditor = () => {
                           <span className="ml-2 font-medium">{selectedPlant.canopy_diameter}m</span>
                         </div>
                         <div>
+                          <span className="text-slate-600">Recommended Spacing:</span>
+                          <span className="ml-2 font-medium">{selectedPlant.recommended_spacing || selectedPlant.canopy_diameter}m</span>
+                        </div>
+                        <div>
                           <span className="text-slate-600">Position:</span>
                           <span className="ml-2 font-medium">({selectedPlant.x}, {selectedPlant.y})</span>
+                        </div>
+                        <div className="pt-2 border-t">
+                          <p className="text-xs text-slate-500 mb-2">💡 Drag plant on canvas to move</p>
                         </div>
                         <Button 
                           variant="destructive" 
