@@ -318,7 +318,6 @@ const CanvasEditor = () => {
 
     if (clickedPlant) {
       setSelectedPlant(clickedPlant);
-      setSidebarTab('details');
     } else {
       setSelectedPlant(null);
     }
