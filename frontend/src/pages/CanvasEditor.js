@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler, Undo, Redo, Copy, Scissors, Clipboard, Download, FileText, Image as ImageIcon, Calculator } from 'lucide-react';
 import { toast } from 'sonner';
 import PlantDropdown from '@/components/PlantDropdown';
