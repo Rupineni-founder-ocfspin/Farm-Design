@@ -231,6 +231,25 @@ const PlantsLibraryPage = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <input
+              type="file"
+              accept=".csv"
+              onChange={handleCSVUpload}
+              className="hidden"
+              id="csv-upload"
+              disabled={uploadingCSV}
+            />
+            <Button 
+              onClick={() => document.getElementById('csv-upload').click()}
+              variant="outline" 
+              size="sm" 
+              className="gap-2"
+              disabled={uploadingCSV}
+              data-testid="upload-csv-button"
+            >
+              <Upload className="w-4 h-4" />
+              {uploadingCSV ? 'Importing...' : 'Import CSV'}
+            </Button>
             <Button onClick={exportToCSV} variant="outline" size="sm" className="gap-2" data-testid="export-csv-button">
               <Download className="w-4 h-4" />
               Export CSV
