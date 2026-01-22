@@ -100,15 +100,35 @@ const Dashboard = () => {
               <p className="text-xs text-slate-500">Zone 11B Design Tool</p>
             </div>
           </div>
-          <Button 
-            variant="outline" 
-            onClick={handleLogout}
-            className="gap-2"
-            data-testid="logout-button"
-          >
-            <LogOut className="w-4 h-4" />
-            Logout
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => navigate('/clients')}
+              className="gap-2"
+              data-testid="clients-nav-button"
+            >
+              <Users className="w-4 h-4" />
+              Clients
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={() => navigate('/plants-library')}
+              className="gap-2"
+              data-testid="plants-nav-button"
+            >
+              <Leaf className="w-4 h-4" />
+              Plant Library
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={handleLogout}
+              className="gap-2"
+              data-testid="logout-button"
+            >
+              <LogOut className="w-4 h-4" />
+              Logout
+            </Button>
+          </div>
         </div>
       </header>
 
