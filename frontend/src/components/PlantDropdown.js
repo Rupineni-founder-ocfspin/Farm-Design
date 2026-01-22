@@ -105,7 +105,7 @@ const PlantDropdown = ({ onSelectPlant }) => {
       </Button>
 
       <p className="text-xs text-slate-500">
-        💡 {plants.length} plants available | Climbers & ground cover can overlap
+        💡 {plants.length} plants | Climbers/ground cover can overlap with trees/shrubs
       </p>
     </div>
   );
