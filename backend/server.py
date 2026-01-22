@@ -112,6 +112,7 @@ class Plant(BaseModel):
     is_custom: bool
     description: str
     user_id: Optional[str] = None
+    custom_image: Optional[str] = None
 
 class PlantCreate(BaseModel):
     name: str
@@ -125,6 +126,7 @@ class PlantCreate(BaseModel):
     thriving_zones: List[str]
     plant_type: str
     description: str = ""
+    custom_image: Optional[str] = None
 
 # Helper function to get user from session
 async def get_current_user(request: Request, session_token: Optional[str] = Cookie(None)) -> User:
