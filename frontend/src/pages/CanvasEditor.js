@@ -581,14 +581,71 @@ const CanvasEditor = () => {
               <p className="text-xs text-slate-500">Phase 3: Spacing Calculator & Validation</p>
             </div>
           </div>
-          <Button
-            onClick={saveDesign}
-            className="bg-emerald-600 hover:bg-emerald-700 gap-2"
-            data-testid="save-button"
-          >
-            <Save className="w-4 h-4" />
-            Save Design
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* Edit Controls */}
+            <div className="flex items-center gap-1 mr-2 border-r pr-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleUndo}
+                disabled={historyIndex <= 0}
+                title="Undo (Ctrl+Z)"
+                data-testid="undo-button"
+              >
+                <Undo className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRedo}
+                disabled={historyIndex >= history.length - 1}
+                title="Redo (Ctrl+Shift+Z)"
+                data-testid="redo-button"
+              >
+                <Redo className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="flex items-center gap-1 mr-2 border-r pr-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCut}
+                disabled={!selectedPlant}
+                title="Cut (Ctrl+X)"
+                data-testid="cut-button"
+              >
+                <Scissors className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCopy}
+                disabled={!selectedPlant}
+                title="Copy (Ctrl+C)"
+                data-testid="copy-button"
+              >
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePaste}
+                disabled={!clipboard}
+                title="Paste (Ctrl+V)"
+                data-testid="paste-button"
+              >
+                <Clipboard className="w-4 h-4" />
+              </Button>
+            </div>
+            <Button
+              onClick={saveDesign}
+              className="bg-emerald-600 hover:bg-emerald-700 gap-2"
+              data-testid="save-button"
+            >
+              <Save className="w-4 h-4" />
+              Save Design
+            </Button>
+          </div>
         </div>
       </header>
 
