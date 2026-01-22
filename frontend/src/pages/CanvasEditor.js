@@ -29,6 +29,7 @@ const CanvasEditor = () => {
   const [history, setHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [clipboard, setClipboard] = useState(null);
+  const [plantImages, setPlantImages] = useState({});
 
   useEffect(() => {
     loadDesign();
