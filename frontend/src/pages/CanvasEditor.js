@@ -32,6 +32,8 @@ const CanvasEditor = () => {
   const [plantImages, setPlantImages] = useState({});
   const [snapToPlant, setSnapToPlant] = useState(true);
   const [snapSuggestion, setSnapSuggestion] = useState(null);
+  const [showReplicationDialog, setShowReplicationDialog] = useState(false);
+  const [replicationData, setReplicationData] = useState(null);
 
   useEffect(() => {
     loadDesign();
