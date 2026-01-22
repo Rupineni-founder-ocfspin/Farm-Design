@@ -543,6 +543,122 @@ async def delete_boundary(boundary_id: str, request: Request, session_token: Opt
     
     return {"message": "Boundary deleted successfully"}
 
+# Template endpoints (Phase 5)
+@api_router.post("/templates", response_model=Template)
+async def create_template(template_input: TemplateCreate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Create a design template"""
+    user = await get_current_user(request, session_token)
+    
+    template_id = f"template_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    template_doc = {
+        "template_id": template_id,
+        "user_id": user.user_id,
+        "name": template_input.name,
+        "dimensions": template_input.dimensions,
+        "canvas_data": template_input.canvas_data,
+        "created_at": now,
+        "updated_at": now
+    }
+    
+    await db.templates.insert_one(template_doc)
+    template_doc_clean = await db.templates.find_one({"template_id": template_id}, {"_id": 0})
+    
+    return Template(**template_doc_clean)
+
+@api_router.get("/templates", response_model=List[Template])
+async def get_templates(request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get all templates for current user"""
+    user = await get_current_user(request, session_token)
+    
+    templates = await db.templates.find({"user_id": user.user_id}, {"_id": 0}).sort("name", 1).to_list(1000)
+    return [Template(**t) for t in templates]
+
+@api_router.get("/templates/{template_id}", response_model=Template)
+async def get_template(template_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get a specific template"""
+    user = await get_current_user(request, session_token)
+    
+    template_doc = await db.templates.find_one({"template_id": template_id, "user_id": user.user_id}, {"_id": 0})
+    if not template_doc:
+        raise HTTPException(status_code=404, detail="Template not found")
+    
+    return Template(**template_doc)
+
+@api_router.delete("/templates/{template_id}")
+async def delete_template(template_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Delete a template"""
+    user = await get_current_user(request, session_token)
+    
+    result = await db.templates.delete_one({"template_id": template_id, "user_id": user.user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Template not found")
+    
+    return {"message": "Template deleted successfully"}
+
+@api_router.post("/designs/{design_id}/replicate")
+async def replicate_template(design_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Replicate design as template across a boundary"""
+    user = await get_current_user(request, session_token)
+    
+    # Get design
+    design_doc = await db.designs.find_one({"design_id": design_id, "user_id": user.user_id}, {"_id": 0})
+    if not design_doc:
+        raise HTTPException(status_code=404, detail="Design not found")
+    
+    # Get boundary if client_id exists
+    if not design_doc.get("client_id"):
+        raise HTTPException(status_code=400, detail="Design must be associated with a client")
+    
+    boundaries = await db.boundaries.find({"client_id": design_doc["client_id"]}, {"_id": 0}).to_list(10)
+    if not boundaries:
+        raise HTTPException(status_code=404, detail="No boundary found for this client")
+    
+    boundary = boundaries[0]  # Use first boundary
+    
+    # Calculate template dimensions (use canvas bounds)
+    canvas_data = design_doc["canvas_data"]
+    plants = canvas_data.get("plants", [])
+    
+    if not plants:
+        raise HTTPException(status_code=400, detail="Design has no plants")
+    
+    # Calculate bounding box
+    min_x = min(p["x"] for p in plants)
+    max_x = max(p["x"] for p in plants)
+    min_y = min(p["y"] for p in plants)
+    max_y = max(p["y"] for p in plants)
+    
+    grid_size = canvas_data.get("grid_size", 1)
+    template_width = (max_x - min_x + 2) * grid_size
+    template_height = (max_y - min_y + 2) * grid_size
+    
+    # Calculate how many templates fit in boundary
+    # Simplified: use rectangular approximation
+    boundary_area_sqm = boundary["area_sqm"]
+    template_area_sqm = template_width * template_height
+    
+    num_templates = int(boundary_area_sqm / template_area_sqm)
+    
+    # Calculate plant quantities
+    plant_counts = {}
+    for plant in plants:
+        name = plant["name"]
+        plant_counts[name] = plant_counts.get(name, 0) + 1
+    
+    total_counts = {name: count * num_templates for name, count in plant_counts.items()}
+    
+    return {
+        "template_dimensions": {"width": template_width, "height": template_height},
+        "template_area_sqm": template_area_sqm,
+        "boundary_area_sqm": boundary_area_sqm,
+        "num_templates": num_templates,
+        "plant_counts_per_template": plant_counts,
+        "total_plant_counts": total_counts,
+        "coverage_percentage": (num_templates * template_area_sqm / boundary_area_sqm) * 100
+    }
+
 # Plant Library endpoints
 @api_router.get("/plants", response_model=List[Plant])
 async def get_plants(
