@@ -4,10 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler, Leaf } from 'lucide-react';
+import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler } from 'lucide-react';
 import { toast } from 'sonner';
-import PlantLibrary from '@/components/PlantLibrary';
+import PlantDropdown from '@/components/PlantDropdown';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
