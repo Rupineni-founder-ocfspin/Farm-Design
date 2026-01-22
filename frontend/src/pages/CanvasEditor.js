@@ -407,6 +407,7 @@ const CanvasEditor = () => {
       name: libraryPlant.name,
       canopy_diameter: libraryPlant.canopy_diameter,
       recommended_spacing: libraryPlant.recommended_spacing,
+      plant_type: libraryPlant.plant_type,
       x: 10 + plants.length * 3,
       y: 10 + plants.length * 3
     };
