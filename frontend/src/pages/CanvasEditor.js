@@ -603,7 +603,7 @@ const CanvasEditor = () => {
                     </div>
                     <div>
                       <span className="text-slate-600">Position:</span>
-                      <span className="ml-2 font-medium">({selectedPlant.x}, {selectedPlant.y})</span>
+                      <span className="ml-2 font-medium">({selectedPlant.x.toFixed(2)}, {selectedPlant.y.toFixed(2)})</span>
                     </div>
                     {(selectedPlant.plant_type === 'climber' || selectedPlant.plant_type === 'ground_cover') && (
                       <div className="pt-2 border-t">
