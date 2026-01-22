@@ -40,6 +40,45 @@ const CanvasEditor = () => {
     }
   }, [zoom, pan, plants, selectedPlant, gridSize]);
 
+  useEffect(() => {
+    // Keyboard shortcuts
+    const handleKeyDown = (e) => {
+      // Undo: Ctrl/Cmd + Z
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      }
+      // Redo: Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y
+      if (((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'z') || ((e.ctrlKey || e.metaKey) && e.key === 'y')) {
+        e.preventDefault();
+        handleRedo();
+      }
+      // Copy: Ctrl/Cmd + C
+      if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selectedPlant) {
+        e.preventDefault();
+        handleCopy();
+      }
+      // Cut: Ctrl/Cmd + X
+      if ((e.ctrlKey || e.metaKey) && e.key === 'x' && selectedPlant) {
+        e.preventDefault();
+        handleCut();
+      }
+      // Paste: Ctrl/Cmd + V
+      if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clipboard) {
+        e.preventDefault();
+        handlePaste();
+      }
+      // Delete: Delete or Backspace
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedPlant) {
+        e.preventDefault();
+        handleDeletePlant();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedPlant, clipboard, historyIndex, history]);
+
   const loadDesign = async () => {
     try {
       const response = await fetch(`${BACKEND_URL}/api/designs/${designId}`, {
