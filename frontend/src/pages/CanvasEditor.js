@@ -501,7 +501,10 @@ const CanvasEditor = () => {
   };
 
   const handleMouseUp = () => {
-    if (isDraggingPlant) {
+    if (isDraggingPlant && draggedPlant) {
+      // Save to history after plant movement
+      saveToHistory(plants);
+      
       // Check for spacing issues after moving
       const movedPlant = plants.find(p => p.id === draggedPlant?.id);
       if (movedPlant && checkPlantOverlap(movedPlant, plants)) {
