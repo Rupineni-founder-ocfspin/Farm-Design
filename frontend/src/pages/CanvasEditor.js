@@ -464,44 +464,44 @@ const CanvasEditor = () => {
       </header>
 
       <div className="flex flex-1 overflow-hidden">
-        <aside className=\"w-96 bg-white border-r border-slate-200 overflow-y-auto p-6\">
-          <div className=\"space-y-6\">
+        <aside className="w-96 bg-white border-r border-slate-200 overflow-y-auto p-6">
+          <div className="space-y-6">
             {/* Plant Dropdown Selector */}
             <div>
               <PlantDropdown onSelectPlant={handlePlantSelect} />
             </div>
 
             {/* Canvas Controls */}
-            <div className=\"border-t pt-6\">
-              <h2 className=\"text-sm font-semibold text-slate-900 mb-4\">Canvas Controls</h2>
-              <div className=\"space-y-3\">
+            <div className="border-t pt-6">
+              <h2 className="text-sm font-semibold text-slate-900 mb-4">Canvas Controls</h2>
+              <div className="space-y-3">
                 <div>
-                  <Label className=\"text-xs text-slate-600\">Grid Size (meters)</Label>
+                  <Label className="text-xs text-slate-600">Grid Size (meters)</Label>
                   <Input
-                    type=\"number\"
-                    min=\"0.5\"
-                    max=\"5\"
-                    step=\"0.5\"
+                    type="number"
+                    min="0.5"
+                    max="5"
+                    step="0.5"
                     value={gridSize}
                     onChange={(e) => setGridSize(Number(e.target.value))}
-                    className=\"mt-1\"
-                    data-testid=\"grid-size-input\"
+                    className="mt-1"
+                    data-testid="grid-size-input"
                   />
                 </div>
-                <div className=\"flex gap-2\">
-                  <Button onClick={handleZoomOut} variant=\"outline\" size=\"sm\" className=\"flex-1\" data-testid=\"zoom-out-button\">
-                    <ZoomOut className=\"w-4 h-4 mr-1\" />
+                <div className="flex gap-2">
+                  <Button onClick={handleZoomOut} variant="outline" size="sm" className="flex-1" data-testid="zoom-out-button">
+                    <ZoomOut className="w-4 h-4 mr-1" />
                     Zoom Out
                   </Button>
-                  <Button onClick={handleZoomIn} variant=\"outline\" size=\"sm\" className=\"flex-1\" data-testid=\"zoom-in-button\">
-                    <ZoomIn className=\"w-4 h-4 mr-1\" />
+                  <Button onClick={handleZoomIn} variant="outline" size="sm" className="flex-1" data-testid="zoom-in-button">
+                    <ZoomIn className="w-4 h-4 mr-1" />
                     Zoom In
                   </Button>
                 </div>
-                <div className=\"text-xs text-slate-500 flex items-center justify-between\">
+                <div className="text-xs text-slate-500 flex items-center justify-between">
                   <span>Zoom: {(zoom * 100).toFixed(0)}%</span>
-                  <span className=\"flex items-center gap-1\">
-                    <Grid3x3 className=\"w-3 h-3\" />
+                  <span className="flex items-center gap-1">
+                    <Grid3x3 className="w-3 h-3" />
                     {gridSize}m grid
                   </span>
                 </div>
@@ -509,30 +509,30 @@ const CanvasEditor = () => {
             </div>
 
             {/* Phase 3: Spacing Validation */}
-            <div className=\"border-t pt-6\">
-              <div className=\"flex items-center justify-between mb-4\">
-                <h2 className=\"text-sm font-semibold text-slate-900\">Spacing Validation</h2>
-                <label className=\"flex items-center gap-2 cursor-pointer\">
+            <div className="border-t pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-semibold text-slate-900">Spacing Validation</h2>
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
-                    type=\"checkbox\"
+                    type="checkbox"
                     checked={showSpacingWarnings}
                     onChange={(e) => setShowSpacingWarnings(e.target.checked)}
-                    className=\"rounded\"
-                    data-testid=\"spacing-warnings-toggle\"
+                    className="rounded"
+                    data-testid="spacing-warnings-toggle"
                   />
-                  <span className=\"text-xs text-slate-600\">Show warnings</span>
+                  <span className="text-xs text-slate-600">Show warnings</span>
                 </label>
               </div>
               {plants.length >= 2 && (() => {
                 const issues = getSpacingValidation();
                 return (
-                  <div className=\"space-y-2\">
+                  <div className="space-y-2">
                     {issues.length === 0 ? (
-                      <div className=\"text-xs text-emerald-600 bg-emerald-50 p-3 rounded-lg\">
-                        \u2713 All plants have adequate spacing
+                      <div className="text-xs text-emerald-600 bg-emerald-50 p-3 rounded-lg">
+                        ✓ All plants have adequate spacing
                       </div>
                     ) : (
-                      <div className=\"space-y-2\">
+                      <div className="space-y-2">
                         {issues.map((issue, idx) => (
                           <div 
                             key={idx} 
@@ -543,11 +543,11 @@ const CanvasEditor = () => {
                             }`}
                             data-testid={`spacing-issue-${idx}`}
                           >
-                            <div className=\"font-semibold mb-1\">
-                              {issue.severity === 'critical' ? '\u26a0 Critical' : '\u26a0 Warning'}
+                            <div className="font-semibold mb-1">
+                              {issue.severity === 'critical' ? '⚠ Critical' : '⚠ Warning'}
                             </div>
-                            <div>{issue.plant1} \u2194 {issue.plant2}</div>
-                            <div className=\"mt-1\">
+                            <div>{issue.plant1} ↔ {issue.plant2}</div>
+                            <div className="mt-1">
                               Actual: {issue.actual}m | Recommended: {issue.recommended}m
                             </div>
                           </div>
@@ -558,49 +558,49 @@ const CanvasEditor = () => {
                 );
               })()}
               {plants.length < 2 && (
-                <p className=\"text-xs text-slate-500\">Add 2+ plants to see spacing validation</p>
+                <p className="text-xs text-slate-500">Add 2+ plants to see spacing validation</p>
               )}
             </div>
 
             {selectedPlant && (
-              <div className=\"border-t pt-6\">
-                <h2 className=\"text-sm font-semibold text-slate-900 mb-4\">Selected Plant</h2>
-                <Card className=\"p-4\">
-                  <div className=\"space-y-2 text-sm\">
+              <div className="border-t pt-6">
+                <h2 className="text-sm font-semibold text-slate-900 mb-4">Selected Plant</h2>
+                <Card className="p-4">
+                  <div className="space-y-2 text-sm">
                     <div>
-                      <span className=\"text-slate-600\">Name:</span>
-                      <span className=\"ml-2 font-medium\">{selectedPlant.name}</span>
+                      <span className="text-slate-600">Name:</span>
+                      <span className="ml-2 font-medium">{selectedPlant.name}</span>
                     </div>
                     <div>
-                      <span className=\"text-slate-600\">Type:</span>
-                      <span className=\"ml-2 capitalize\">{selectedPlant.plant_type?.replace('_', ' ')}</span>
+                      <span className="text-slate-600">Type:</span>
+                      <span className="ml-2 capitalize">{selectedPlant.plant_type?.replace('_', ' ')}</span>
                     </div>
                     <div>
-                      <span className=\"text-slate-600\">Canopy:</span>
-                      <span className=\"ml-2 font-medium\">{selectedPlant.canopy_diameter}m</span>
+                      <span className="text-slate-600">Canopy:</span>
+                      <span className="ml-2 font-medium">{selectedPlant.canopy_diameter}m</span>
                     </div>
                     <div>
-                      <span className=\"text-slate-600\">Recommended Spacing:</span>
-                      <span className=\"ml-2 font-medium\">{selectedPlant.recommended_spacing || selectedPlant.canopy_diameter}m</span>
+                      <span className="text-slate-600">Recommended Spacing:</span>
+                      <span className="ml-2 font-medium">{selectedPlant.recommended_spacing || selectedPlant.canopy_diameter}m</span>
                     </div>
                     <div>
-                      <span className=\"text-slate-600\">Position:</span>
-                      <span className=\"ml-2 font-medium\">({selectedPlant.x}, {selectedPlant.y})</span>
+                      <span className="text-slate-600">Position:</span>
+                      <span className="ml-2 font-medium">({selectedPlant.x}, {selectedPlant.y})</span>
                     </div>
                     {(selectedPlant.plant_type === 'climber' || selectedPlant.plant_type === 'ground_cover') && (
-                      <div className=\"pt-2 border-t\">
-                        <p className=\"text-xs text-emerald-600 bg-emerald-50 p-2 rounded\">\u2713 Can overlap with other plants</p>
+                      <div className="pt-2 border-t">
+                        <p className="text-xs text-emerald-600 bg-emerald-50 p-2 rounded">✓ Can overlap with other plants</p>
                       </div>
                     )}
-                    <div className=\"pt-2 border-t\">
-                      <p className=\"text-xs text-slate-500 mb-2\">\ud83d\udca1 Drag plant on canvas to move</p>
+                    <div className="pt-2 border-t">
+                      <p className="text-xs text-slate-500 mb-2">💡 Drag plant on canvas to move</p>
                     </div>
                     <Button 
-                      variant=\"destructive\" 
-                      size=\"sm\" 
-                      className=\"w-full mt-3\"
+                      variant="destructive" 
+                      size="sm" 
+                      className="w-full mt-3"
                       onClick={handleDeletePlant}
-                      data-testid=\"delete-plant-button\"
+                      data-testid="delete-plant-button"
                     >
                       Remove Plant
                     </Button>
@@ -609,24 +609,24 @@ const CanvasEditor = () => {
               </div>
             )}
 
-            <div className=\"border-t pt-6\">
-              <div className=\"flex items-center gap-2 text-xs text-slate-600 mb-2\">
-                <Ruler className=\"w-3 h-3\" />
-                <span className=\"font-semibold\">Scale Indicator</span>
+            <div className="border-t pt-6">
+              <div className="flex items-center gap-2 text-xs text-slate-600 mb-2">
+                <Ruler className="w-3 h-3" />
+                <span className="font-semibold">Scale Indicator</span>
               </div>
-              <div className=\"bg-slate-100 p-3 rounded-lg\">
-                <div className=\"flex items-center justify-between text-xs\">
-                  <span>1 cell = {gridSize}m \u00d7 {gridSize}m</span>
+              <div className="bg-slate-100 p-3 rounded-lg">
+                <div className="flex items-center justify-between text-xs">
+                  <span>1 cell = {gridSize}m × {gridSize}m</span>
                 </div>
-                <div className=\"mt-2 h-1 bg-slate-300 rounded relative\">
-                  <div className=\"absolute inset-0 bg-emerald-600 rounded\" style={{ width: '50%' }}></div>
+                <div className="mt-2 h-1 bg-slate-300 rounded relative">
+                  <div className="absolute inset-0 bg-emerald-600 rounded" style={{ width: '50%' }}></div>
                 </div>
-                <div className=\"flex justify-between text-xs text-slate-500 mt-1\">
+                <div className="flex justify-between text-xs text-slate-500 mt-1">
                   <span>0m</span>
                   <span>{gridSize * 5}m</span>
                 </div>
               </div>
-              <p className=\"text-xs text-slate-500 mt-2\">
+              <p className="text-xs text-slate-500 mt-2">
                 {plants.length} plant{plants.length !== 1 ? 's' : ''} on canvas
               </p>
             </div>
