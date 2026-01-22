@@ -4,19 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ArrowLeft, ZoomIn, ZoomOut, Grid3x3, Save, Ruler, Leaf } from 'lucide-react';
 import { toast } from 'sonner';
+import PlantLibrary from '@/components/PlantLibrary';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-
-// Sample plant for Phase 1 demo
-const SAMPLE_PLANT = {
-  id: 'sample-plant-1',
-  name: 'Mango',
-  canopy_diameter: 8, // meters
-  x: 10, // grid position
-  y: 10
-};
 
 const CanvasEditor = () => {
   const { designId } = useParams();
@@ -24,13 +17,14 @@ const CanvasEditor = () => {
   const canvasRef = useRef(null);
   const [design, setDesign] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [gridSize, setGridSize] = useState(1); // meters per cell
+  const [gridSize, setGridSize] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [plants, setPlants] = useState([]);
   const [selectedPlant, setSelectedPlant] = useState(null);
+  const [sidebarTab, setSidebarTab] = useState('library');
 
   useEffect(() => {
     loadDesign();
@@ -99,16 +93,13 @@ const CanvasEditor = () => {
     const width = canvas.width;
     const height = canvas.height;
 
-    // Clear canvas
     ctx.clearRect(0, 0, width, height);
     ctx.save();
 
-    // Apply pan and zoom
     ctx.translate(pan.x, pan.y);
     ctx.scale(zoom, zoom);
 
-    // Draw grid
-    const cellSize = 40; // pixels per grid cell (1m x 1m by default)
+    const cellSize = 40;
     const gridCols = Math.ceil(width / (cellSize * zoom)) + 2;
     const gridRows = Math.ceil(height / (cellSize * zoom)) + 2;
     const startCol = Math.floor(-pan.x / (cellSize * zoom));
@@ -117,7 +108,6 @@ const CanvasEditor = () => {
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 1 / zoom;
 
-    // Vertical lines
     for (let i = 0; i < gridCols; i++) {
       const x = (startCol + i) * cellSize;
       ctx.beginPath();
@@ -126,7 +116,6 @@ const CanvasEditor = () => {
       ctx.stroke();
     }
 
-    // Horizontal lines
     for (let i = 0; i < gridRows; i++) {
       const y = (startRow + i) * cellSize;
       ctx.beginPath();
@@ -135,18 +124,15 @@ const CanvasEditor = () => {
       ctx.stroke();
     }
 
-    // Draw plants
     plants.forEach((plant) => {
       const x = plant.x * cellSize;
       const y = plant.y * cellSize;
       const radius = (plant.canopy_diameter / 2) * (cellSize / gridSize);
 
-      // Draw planting cell (square)
       ctx.strokeStyle = selectedPlant?.id === plant.id ? '#10b981' : '#94a3b8';
       ctx.lineWidth = 2 / zoom;
       ctx.strokeRect(x - cellSize/2, y - cellSize/2, cellSize, cellSize);
 
-      // Draw canopy (circle)
       ctx.fillStyle = selectedPlant?.id === plant.id ? 'rgba(16, 185, 129, 0.3)' : 'rgba(16, 185, 129, 0.2)';
       ctx.strokeStyle = '#10b981';
       ctx.beginPath();
@@ -154,13 +140,11 @@ const CanvasEditor = () => {
       ctx.fill();
       ctx.stroke();
 
-      // Draw center point
       ctx.fillStyle = '#059669';
       ctx.beginPath();
       ctx.arc(x, y, 3 / zoom, 0, 2 * Math.PI);
       ctx.fill();
 
-      // Draw label
       ctx.fillStyle = '#0f172a';
       ctx.font = `${12 / zoom}px Inter, sans-serif`;
       ctx.textAlign = 'center';
@@ -168,7 +152,6 @@ const CanvasEditor = () => {
       ctx.fillText(`${plant.canopy_diameter}m`, x, y + radius + 12 / zoom);
     });
 
-    // Draw distance line if two plants selected
     if (selectedPlant && plants.length > 1) {
       const otherPlant = plants.find(p => p.id !== selectedPlant.id);
       if (otherPlant) {
@@ -187,7 +170,6 @@ const CanvasEditor = () => {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Draw distance label
         const midX = (x1 + x2) / 2;
         const midY = (y1 + y2) / 2;
         ctx.fillStyle = '#3b82f6';
@@ -206,7 +188,6 @@ const CanvasEditor = () => {
     const x = (e.clientX - rect.left - pan.x) / zoom;
     const y = (e.clientY - rect.top - pan.y) / zoom;
 
-    // Check if clicked on a plant
     const cellSize = 40;
     const clickedPlant = plants.find((plant) => {
       const px = plant.x * cellSize;
@@ -218,6 +199,7 @@ const CanvasEditor = () => {
 
     if (clickedPlant) {
       setSelectedPlant(clickedPlant);
+      setSidebarTab('details');
     } else {
       setSelectedPlant(null);
     }
@@ -249,15 +231,24 @@ const CanvasEditor = () => {
     setZoom((prev) => Math.max(prev - 0.2, 0.5));
   };
 
-  const addSamplePlant = () => {
+  const handlePlantSelect = (libraryPlant) => {
     const newPlant = {
-      ...SAMPLE_PLANT,
       id: `plant-${Date.now()}`,
+      plant_id: libraryPlant.plant_id,
+      name: libraryPlant.name,
+      canopy_diameter: libraryPlant.canopy_diameter,
       x: 10 + plants.length * 3,
       y: 10 + plants.length * 3
     };
     setPlants([...plants, newPlant]);
-    toast.success('Plant added to canvas');
+  };
+
+  const handleDeletePlant = () => {
+    if (selectedPlant) {
+      setPlants(plants.filter(p => p.id !== selectedPlant.id));
+      setSelectedPlant(null);
+      toast.success('Plant removed from canvas');
+    }
   };
 
   if (loading) {
@@ -273,7 +264,6 @@ const CanvasEditor = () => {
 
   return (
     <div className="h-screen flex flex-col bg-slate-50">
-      {/* Header */}
       <header className="bg-white border-b border-slate-200 shadow-sm px-6 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -288,7 +278,7 @@ const CanvasEditor = () => {
             </Button>
             <div>
               <h1 className="text-lg font-bold text-slate-900">{design?.name}</h1>
-              <p className="text-xs text-slate-500">Phase 1: Interactive Canvas</p>
+              <p className="text-xs text-slate-500">Phase 2: Plant Library</p>
             </div>
           </div>
           <Button
@@ -303,103 +293,118 @@ const CanvasEditor = () => {
       </header>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar */}
-        <aside className="w-80 bg-white border-r border-slate-200 overflow-y-auto">
-          <div className="p-6 space-y-6">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 mb-4">Canvas Controls</h2>
-              <div className="space-y-3">
+        <aside className="w-96 bg-white border-r border-slate-200 overflow-hidden flex flex-col">
+          <Tabs value={sidebarTab} onValueChange={setSidebarTab} className="flex-1 flex flex-col">
+            <TabsList className="w-full grid grid-cols-2 rounded-none border-b">
+              <TabsTrigger value="library" data-testid="library-tab">
+                <Leaf className="w-4 h-4 mr-2" />
+                Plant Library
+              </TabsTrigger>
+              <TabsTrigger value="details" data-testid="details-tab">
+                <Grid3x3 className="w-4 h-4 mr-2" />
+                Canvas
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="library" className="flex-1 m-0 overflow-hidden">
+              <PlantLibrary onSelectPlant={handlePlantSelect} />
+            </TabsContent>
+
+            <TabsContent value="details" className="flex-1 m-0 p-6 overflow-y-auto">
+              <div className="space-y-6">
                 <div>
-                  <Label className="text-xs text-slate-600">Grid Size (meters)</Label>
-                  <Input
-                    type="number"
-                    min="0.5"
-                    max="5"
-                    step="0.5"
-                    value={gridSize}
-                    onChange={(e) => setGridSize(Number(e.target.value))}
-                    className="mt-1"
-                    data-testid="grid-size-input"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={handleZoomOut} variant="outline" size="sm" className="flex-1" data-testid="zoom-out-button">
-                    <ZoomOut className="w-4 h-4 mr-1" />
-                    Zoom Out
-                  </Button>
-                  <Button onClick={handleZoomIn} variant="outline" size="sm" className="flex-1" data-testid="zoom-in-button">
-                    <ZoomIn className="w-4 h-4 mr-1" />
-                    Zoom In
-                  </Button>
-                </div>
-                <div className="text-xs text-slate-500 flex items-center justify-between">
-                  <span>Zoom: {(zoom * 100).toFixed(0)}%</span>
-                  <span className="flex items-center gap-1">
-                    <Grid3x3 className="w-3 h-3" />
-                    {gridSize}m grid
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t pt-6">
-              <h2 className="text-sm font-semibold text-slate-900 mb-4">Quick Actions</h2>
-              <Button
-                onClick={addSamplePlant}
-                className="w-full bg-emerald-600 hover:bg-emerald-700"
-                data-testid="add-sample-plant-button"
-              >
-                Add Sample Plant (Mango)
-              </Button>
-              <p className="text-xs text-slate-500 mt-2">
-                Phase 1 Demo: Click to add sample plants. Full plant library coming in Phase 2.
-              </p>
-            </div>
-
-            {selectedPlant && (
-              <div className="border-t pt-6">
-                <h2 className="text-sm font-semibold text-slate-900 mb-4">Selected Plant</h2>
-                <Card className="p-4">
-                  <div className="space-y-2 text-sm">
+                  <h2 className="text-sm font-semibold text-slate-900 mb-4">Canvas Controls</h2>
+                  <div className="space-y-3">
                     <div>
-                      <span className="text-slate-600">Name:</span>
-                      <span className="ml-2 font-medium">{selectedPlant.name}</span>
+                      <Label className="text-xs text-slate-600">Grid Size (meters)</Label>
+                      <Input
+                        type="number"
+                        min="0.5"
+                        max="5"
+                        step="0.5"
+                        value={gridSize}
+                        onChange={(e) => setGridSize(Number(e.target.value))}
+                        className="mt-1"
+                        data-testid="grid-size-input"
+                      />
                     </div>
-                    <div>
-                      <span className="text-slate-600">Canopy:</span>
-                      <span className="ml-2 font-medium">{selectedPlant.canopy_diameter}m</span>
+                    <div className="flex gap-2">
+                      <Button onClick={handleZoomOut} variant="outline" size="sm" className="flex-1" data-testid="zoom-out-button">
+                        <ZoomOut className="w-4 h-4 mr-1" />
+                        Zoom Out
+                      </Button>
+                      <Button onClick={handleZoomIn} variant="outline" size="sm" className="flex-1" data-testid="zoom-in-button">
+                        <ZoomIn className="w-4 h-4 mr-1" />
+                        Zoom In
+                      </Button>
                     </div>
-                    <div>
-                      <span className="text-slate-600">Position:</span>
-                      <span className="ml-2 font-medium">({selectedPlant.x}, {selectedPlant.y})</span>
+                    <div className="text-xs text-slate-500 flex items-center justify-between">
+                      <span>Zoom: {(zoom * 100).toFixed(0)}%</span>
+                      <span className="flex items-center gap-1">
+                        <Grid3x3 className="w-3 h-3" />
+                        {gridSize}m grid
+                      </span>
                     </div>
                   </div>
-                </Card>
-              </div>
-            )}
+                </div>
 
-            <div className="border-t pt-6">
-              <div className="flex items-center gap-2 text-xs text-slate-600 mb-2">
-                <Ruler className="w-3 h-3" />
-                <span className="font-semibold">Scale Indicator</span>
+                {selectedPlant && (
+                  <div className="border-t pt-6">
+                    <h2 className="text-sm font-semibold text-slate-900 mb-4">Selected Plant</h2>
+                    <Card className="p-4">
+                      <div className="space-y-2 text-sm">
+                        <div>
+                          <span className="text-slate-600">Name:</span>
+                          <span className="ml-2 font-medium">{selectedPlant.name}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-600">Canopy:</span>
+                          <span className="ml-2 font-medium">{selectedPlant.canopy_diameter}m</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-600">Position:</span>
+                          <span className="ml-2 font-medium">({selectedPlant.x}, {selectedPlant.y})</span>
+                        </div>
+                        <Button 
+                          variant="destructive" 
+                          size="sm" 
+                          className="w-full mt-3"
+                          onClick={handleDeletePlant}
+                          data-testid="delete-plant-button"
+                        >
+                          Remove Plant
+                        </Button>
+                      </div>
+                    </Card>
+                  </div>
+                )}
+
+                <div className="border-t pt-6">
+                  <div className="flex items-center gap-2 text-xs text-slate-600 mb-2">
+                    <Ruler className="w-3 h-3" />
+                    <span className="font-semibold">Scale Indicator</span>
+                  </div>
+                  <div className="bg-slate-100 p-3 rounded-lg">
+                    <div className="flex items-center justify-between text-xs">
+                      <span>1 cell = {gridSize}m × {gridSize}m</span>
+                    </div>
+                    <div className="mt-2 h-1 bg-slate-300 rounded relative">
+                      <div className="absolute inset-0 bg-emerald-600 rounded" style={{ width: '50%' }}></div>
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-500 mt-1">
+                      <span>0m</span>
+                      <span>{gridSize * 5}m</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2">
+                    {plants.length} plant{plants.length !== 1 ? 's' : ''} on canvas
+                  </p>
+                </div>
               </div>
-              <div className="bg-slate-100 p-3 rounded-lg">
-                <div className="flex items-center justify-between text-xs">
-                  <span>1 cell = {gridSize}m × {gridSize}m</span>
-                </div>
-                <div className="mt-2 h-1 bg-slate-300 rounded relative">
-                  <div className="absolute inset-0 bg-emerald-600 rounded" style={{ width: '50%' }}></div>
-                </div>
-                <div className="flex justify-between text-xs text-slate-500 mt-1">
-                  <span>0m</span>
-                  <span>{gridSize * 5}m</span>
-                </div>
-              </div>
-            </div>
-          </div>
+            </TabsContent>
+          </Tabs>
         </aside>
 
-        {/* Canvas Area */}
         <main className="flex-1 p-6">
           <Card className="h-full shadow-lg">
             <canvas
