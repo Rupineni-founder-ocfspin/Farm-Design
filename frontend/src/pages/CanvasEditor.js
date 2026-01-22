@@ -431,7 +431,7 @@ const CanvasEditor = () => {
             </Button>
             <div>
               <h1 className="text-lg font-bold text-slate-900">{design?.name}</h1>
-              <p className="text-xs text-slate-500">Phase 2: Plant Library</p>
+              <p className="text-xs text-slate-500">Phase 3: Spacing Calculator & Validation</p>
             </div>
           </div>
           <Button
