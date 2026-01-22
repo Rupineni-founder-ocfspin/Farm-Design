@@ -299,6 +299,92 @@ async def delete_design(design_id: str, request: Request, session_token: Optiona
     
     return {"message": "Design deleted successfully"}
 
+# Plant Library endpoints
+@api_router.get("/plants", response_model=List[Plant])
+async def get_plants(
+    request: Request,
+    session_token: Optional[str] = Cookie(None),
+    plant_type: Optional[str] = None,
+    water_needs: Optional[str] = None,
+    sun_needs: Optional[str] = None,
+    zone: Optional[str] = None,
+    search: Optional[str] = None
+):
+    """Get all plants with optional filters"""
+    user = await get_current_user(request, session_token)
+    
+    query = {}
+    
+    # Include system plants and user's custom plants
+    query["$or"] = [
+        {"is_custom": False},
+        {"is_custom": True, "user_id": user.user_id}
+    ]
+    
+    # Apply filters
+    if plant_type:
+        query["plant_type"] = plant_type
+    if water_needs:
+        query["water_needs"] = water_needs
+    if sun_needs:
+        query["sun_needs"] = sun_needs
+    if zone:
+        query["thriving_zones"] = zone
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"scientific_name": {"$regex": search, "$options": "i"}},
+            {"local_names.telugu": {"$regex": search, "$options": "i"}},
+            {"local_names.hindi": {"$regex": search, "$options": "i"}}
+        ]
+    
+    plants = await db.plants.find(query, {"_id": 0}).sort("name", 1).to_list(1000)
+    return [Plant(**p) for p in plants]
+
+@api_router.post("/plants", response_model=Plant)
+async def create_custom_plant(plant_input: PlantCreate, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Create a custom plant"""
+    user = await get_current_user(request, session_token)
+    
+    plant_id = f"custom_{uuid.uuid4().hex[:12]}"
+    
+    plant_doc = {
+        "plant_id": plant_id,
+        "name": plant_input.name,
+        "scientific_name": plant_input.scientific_name,
+        "local_names": plant_input.local_names,
+        "canopy_diameter": plant_input.canopy_diameter,
+        "recommended_spacing": plant_input.recommended_spacing,
+        "water_needs": plant_input.water_needs,
+        "sun_needs": plant_input.sun_needs,
+        "function_tags": plant_input.function_tags,
+        "thriving_zones": plant_input.thriving_zones,
+        "plant_type": plant_input.plant_type,
+        "description": plant_input.description,
+        "is_custom": True,
+        "user_id": user.user_id
+    }
+    
+    await db.plants.insert_one(plant_doc)
+    plant_doc_clean = await db.plants.find_one({"plant_id": plant_id}, {"_id": 0})
+    
+    return Plant(**plant_doc_clean)
+
+@api_router.get("/plants/{plant_id}", response_model=Plant)
+async def get_plant(plant_id: str, request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get a specific plant"""
+    user = await get_current_user(request, session_token)
+    
+    plant_doc = await db.plants.find_one({"plant_id": plant_id}, {"_id": 0})
+    if not plant_doc:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    
+    # Check if user has access to this plant
+    if plant_doc.get("is_custom") and plant_doc.get("user_id") != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    return Plant(**plant_doc)
+
 # Include the router in the main app
 app.include_router(api_router)
 
