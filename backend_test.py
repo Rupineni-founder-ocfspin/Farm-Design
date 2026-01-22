@@ -416,6 +416,7 @@ class FarmDesignAPITester:
             db.users.deleteMany({{email: /test\\.user\\./}});
             db.user_sessions.deleteMany({{session_token: /test_session/}});
             db.designs.deleteMany({{user_id: '{self.user_id}'}});
+            db.plants.deleteMany({{user_id: '{self.user_id}', is_custom: true}});
             print('Test data cleaned up');
             "
             '''
