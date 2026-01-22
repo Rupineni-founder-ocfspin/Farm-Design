@@ -442,7 +442,21 @@ class FarmDesignAPITester:
             print("❌ Authentication failed. Exiting.")
             return False
         
-        # Step 3: Test design CRUD operations
+        # Step 3: Test plant library functionality
+        plants = self.test_get_plants()
+        if not plants:
+            print("❌ Plant library not working. Continuing with other tests.")
+        
+        self.test_plant_search()
+        self.test_plant_filters()
+        
+        # Test custom plant creation
+        custom_plant = self.test_create_custom_plant()
+        if custom_plant:
+            self.test_get_plant_by_id(custom_plant.get('plant_id'))
+            self.test_custom_plant_visibility()
+        
+        # Step 4: Test design CRUD operations
         design = self.test_create_design()
         if not design:
             print("❌ Cannot test other operations without creating design.")
