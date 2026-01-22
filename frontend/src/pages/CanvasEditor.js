@@ -79,7 +79,62 @@ const CanvasEditor = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedPlant, clipboard, historyIndex, history]);
 
-  const loadDesign = async () => {
+  const saveToHistory = (newPlants) => {
+    const newHistory = history.slice(0, historyIndex + 1);
+    newHistory.push(JSON.parse(JSON.stringify(newPlants)));
+    setHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
+  };
+
+  const handleUndo = () => {
+    if (historyIndex > 0) {
+      setHistoryIndex(historyIndex - 1);
+      setPlants(JSON.parse(JSON.stringify(history[historyIndex - 1])));
+      setSelectedPlant(null);
+    }
+  };
+
+  const handleRedo = () => {
+    if (historyIndex < history.length - 1) {
+      setHistoryIndex(historyIndex + 1);
+      setPlants(JSON.parse(JSON.stringify(history[historyIndex + 1])));
+      setSelectedPlant(null);
+    }
+  };
+
+  const handleCopy = () => {
+    if (selectedPlant) {
+      setClipboard(JSON.parse(JSON.stringify(selectedPlant)));
+      toast.success('Plant copied');
+    }
+  };
+
+  const handleCut = () => {
+    if (selectedPlant) {
+      setClipboard(JSON.parse(JSON.stringify(selectedPlant)));
+      const newPlants = plants.filter(p => p.id !== selectedPlant.id);
+      setPlants(newPlants);
+      saveToHistory(newPlants);
+      setSelectedPlant(null);
+      toast.success('Plant cut');
+    }
+  };
+
+  const handlePaste = () => {
+    if (clipboard) {
+      const newPlant = {
+        ...clipboard,
+        id: `plant-${Date.now()}`,
+        x: clipboard.x + 2,
+        y: clipboard.y + 2
+      };
+      const newPlants = [...plants, newPlant];
+      setPlants(newPlants);
+      saveToHistory(newPlants);
+      setSelectedPlant(newPlant);
+      toast.success('Plant pasted');
+    }
+  };
     try {
       const response = await fetch(`${BACKEND_URL}/api/designs/${designId}`, {
         credentials: 'include'
