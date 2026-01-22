@@ -251,6 +251,7 @@ const PlantsLibraryPage = () => {
                     <TableHead className="font-semibold">Sun</TableHead>
                     <TableHead className="font-semibold">Zones</TableHead>
                     <TableHead className="font-semibold">Functions</TableHead>
+                    <TableHead className="font-semibold text-center">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
