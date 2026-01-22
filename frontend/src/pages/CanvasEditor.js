@@ -127,45 +127,86 @@ const CanvasEditor = () => {
       ctx.stroke();
     }
 
+    // Draw spacing circles and warnings (Phase 3)
+    if (showSpacingWarnings) {
+      plants.forEach((plant) => {
+        const x = plant.x * cellSize;
+        const y = plant.y * cellSize;
+        const recommendedRadius = (plant.recommended_spacing || plant.canopy_diameter) / 2 * (cellSize / gridSize);
+        
+        // Draw recommended spacing circle (dashed)
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.3)';
+        ctx.lineWidth = 1 / zoom;
+        ctx.setLineDash([5 / zoom, 5 / zoom]);
+        ctx.beginPath();
+        ctx.arc(x, y, recommendedRadius, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+    }
+
+    // Draw plants
     plants.forEach((plant) => {
       const x = plant.x * cellSize;
       const y = plant.y * cellSize;
       const radius = (plant.canopy_diameter / 2) * (cellSize / gridSize);
+      
+      // Check for overlap warnings
+      const hasOverlap = checkPlantOverlap(plant, plants);
+      const isSelected = selectedPlant?.id === plant.id;
 
-      ctx.strokeStyle = selectedPlant?.id === plant.id ? '#10b981' : '#94a3b8';
+      // Draw planting cell (square)
+      ctx.strokeStyle = isSelected ? '#10b981' : (hasOverlap && showSpacingWarnings ? '#ef4444' : '#94a3b8');
       ctx.lineWidth = 2 / zoom;
       ctx.strokeRect(x - cellSize/2, y - cellSize/2, cellSize, cellSize);
 
-      ctx.fillStyle = selectedPlant?.id === plant.id ? 'rgba(16, 185, 129, 0.3)' : 'rgba(16, 185, 129, 0.2)';
-      ctx.strokeStyle = '#10b981';
+      // Draw canopy (circle)
+      ctx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.3)' : (hasOverlap && showSpacingWarnings ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)');
+      ctx.strokeStyle = hasOverlap && showSpacingWarnings ? '#ef4444' : '#10b981';
+      ctx.lineWidth = 2 / zoom;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, 2 * Math.PI);
       ctx.fill();
       ctx.stroke();
 
+      // Draw center point
       ctx.fillStyle = '#059669';
       ctx.beginPath();
       ctx.arc(x, y, 3 / zoom, 0, 2 * Math.PI);
       ctx.fill();
 
+      // Draw label
       ctx.fillStyle = '#0f172a';
       ctx.font = `${12 / zoom}px Inter, sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText(plant.name, x, y - radius - 8 / zoom);
       ctx.fillText(`${plant.canopy_diameter}m`, x, y + radius + 12 / zoom);
+      
+      // Draw overlap warning icon
+      if (hasOverlap && showSpacingWarnings) {
+        ctx.fillStyle = '#ef4444';
+        ctx.font = `bold ${14 / zoom}px Arial`;
+        ctx.fillText('⚠', x + radius - 10 / zoom, y - radius + 10 / zoom);
+      }
     });
 
-    if (selectedPlant && plants.length > 1) {
-      const otherPlant = plants.find(p => p.id !== selectedPlant.id);
-      if (otherPlant) {
-        const x1 = selectedPlant.x * cellSize;
-        const y1 = selectedPlant.y * cellSize;
+    // Draw distance lines between selected plant and all others (Phase 3)
+    if (selectedPlant) {
+      const x1 = selectedPlant.x * cellSize;
+      const y1 = selectedPlant.y * cellSize;
+      
+      plants.forEach((otherPlant) => {
+        if (otherPlant.id === selectedPlant.id) return;
+        
         const x2 = otherPlant.x * cellSize;
         const y2 = otherPlant.y * cellSize;
         const distance = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2)) * gridSize / cellSize;
+        const recommendedMin = ((selectedPlant.recommended_spacing || selectedPlant.canopy_diameter) + 
+                               (otherPlant.recommended_spacing || otherPlant.canopy_diameter)) / 2;
+        const isTooClose = distance < recommendedMin;
 
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 2 / zoom;
+        ctx.strokeStyle = isTooClose ? '#ef4444' : '#3b82f6';
+        ctx.lineWidth = 1.5 / zoom;
         ctx.setLineDash([5 / zoom, 5 / zoom]);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -173,16 +214,71 @@ const CanvasEditor = () => {
         ctx.stroke();
         ctx.setLineDash([]);
 
+        // Draw distance label
         const midX = (x1 + x2) / 2;
         const midY = (y1 + y2) / 2;
-        ctx.fillStyle = '#3b82f6';
-        ctx.font = `bold ${14 / zoom}px Inter, sans-serif`;
+        ctx.fillStyle = isTooClose ? '#ef4444' : '#3b82f6';
+        ctx.font = `bold ${12 / zoom}px Inter, sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillText(`${distance.toFixed(1)}m`, midX, midY - 10 / zoom);
-      }
+        
+        if (isTooClose) {
+          ctx.fillText(`(min: ${recommendedMin.toFixed(1)}m)`, midX, midY + 5 / zoom);
+        }
+      });
     }
 
     ctx.restore();
+  };
+
+  const checkPlantOverlap = (plant, allPlants) => {
+    const canopyRadius = plant.canopy_diameter / 2;
+    
+    for (let otherPlant of allPlants) {
+      if (otherPlant.id === plant.id) continue;
+      
+      const distance = Math.sqrt(
+        Math.pow(plant.x - otherPlant.x, 2) + 
+        Math.pow(plant.y - otherPlant.y, 2)
+      ) * gridSize;
+      
+      const otherRadius = otherPlant.canopy_diameter / 2;
+      const minDistance = canopyRadius + otherRadius;
+      
+      // Consider it overlapping if canopies touch or overlap
+      if (distance < minDistance * 0.9) { // 10% tolerance
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const getSpacingValidation = () => {
+    const issues = [];
+    
+    plants.forEach((plant, idx) => {
+      plants.slice(idx + 1).forEach((otherPlant) => {
+        const distance = Math.sqrt(
+          Math.pow(plant.x - otherPlant.x, 2) + 
+          Math.pow(plant.y - otherPlant.y, 2)
+        ) * gridSize;
+        
+        const recommendedMin = ((plant.recommended_spacing || plant.canopy_diameter) + 
+                               (otherPlant.recommended_spacing || otherPlant.canopy_diameter)) / 2;
+        
+        if (distance < recommendedMin) {
+          issues.push({
+            plant1: plant.name,
+            plant2: otherPlant.name,
+            actual: distance.toFixed(1),
+            recommended: recommendedMin.toFixed(1),
+            severity: distance < recommendedMin * 0.7 ? 'critical' : 'warning'
+          });
+        }
+      });
+    });
+    
+    return issues;
   };
 
   const handleCanvasClick = (e) => {
