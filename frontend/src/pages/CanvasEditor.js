@@ -825,6 +825,22 @@ const CanvasEditor = () => {
                   <span className="text-xs text-slate-600">Show warnings</span>
                 </label>
               </div>
+              <div className="flex items-center justify-between mb-2">
+                <Label className="text-xs font-semibold">Snap to Plant</Label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={snapToPlant}
+                    onChange={(e) => setSnapToPlant(e.target.checked)}
+                    className="rounded"
+                    data-testid="snap-to-plant-toggle"
+                  />
+                  <span className="text-xs text-slate-600">Auto-suggest spacing</span>
+                </label>
+              </div>
+              <p className="text-xs text-slate-500 mb-3">
+                When enabled, plants snap to recommended spacing when dragged near others
+              </p>
               {plants.length >= 2 && (() => {
                 const issues = getSpacingValidation();
                 return (
