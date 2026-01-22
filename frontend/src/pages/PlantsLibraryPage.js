@@ -489,6 +489,18 @@ const AddCustomPlantForm = ({ onSuccess }) => {
             placeholder="Brief description of the plant"
           />
         </div>
+
+        <div>
+          <Label>Custom Image URL (optional)</Label>
+          <Input
+            value={formData.custom_image}
+            onChange={(e) => setFormData({...formData, custom_image: e.target.value})}
+            placeholder="https://example.com/plant-image.jpg"
+          />
+          <p className="text-xs text-slate-500 mt-1">
+            Enter an image URL to display custom plant image on canvas
+          </p>
+        </div>
       </div>
       <DialogFooter>
         <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">
