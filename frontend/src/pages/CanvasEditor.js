@@ -23,7 +23,6 @@ const CanvasEditor = () => {
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [plants, setPlants] = useState([]);
   const [selectedPlant, setSelectedPlant] = useState(null);
-  const [sidebarTab, setSidebarTab] = useState('library');
   const [isDraggingPlant, setIsDraggingPlant] = useState(false);
   const [draggedPlant, setDraggedPlant] = useState(null);
   const [showSpacingWarnings, setShowSpacingWarnings] = useState(true);
