@@ -1,0 +1,155 @@
+{
+  "summary": {
+    "total_tests": 24,
+    "passed": 20,
+    "failed": 4,
+    "success_rate": 83.33333333333334
+  },
+  "test_results": [
+    {
+      "test": "Root Endpoint",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.229189"
+    },
+    {
+      "test": "Health Check",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.386311"
+    },
+    {
+      "test": "Get Subscription Plans",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.504751"
+    },
+    {
+      "test": "Plans Structure Validation",
+      "status": "PASSED",
+      "details": "Both plans present",
+      "timestamp": "2026-03-26T01:58:06.505405"
+    },
+    {
+      "test": "Get Seeds Data",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.653449"
+    },
+    {
+      "test": "Get Pests Data",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.773461"
+    },
+    {
+      "test": "Get Infections Data",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:06.928199"
+    },
+    {
+      "test": "Get Nutrients Data",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:07.034784"
+    },
+    {
+      "test": "Seeds Data Validation",
+      "status": "PASSED",
+      "details": "Found 4 seed types",
+      "timestamp": "2026-03-26T01:58:07.035652"
+    },
+    {
+      "test": "Pests Data Validation",
+      "status": "PASSED",
+      "details": "Found 5 pest types",
+      "timestamp": "2026-03-26T01:58:07.035659"
+    },
+    {
+      "test": "Infections Data Validation",
+      "status": "PASSED",
+      "details": "Found 7 infection types",
+      "timestamp": "2026-03-26T01:58:07.035663"
+    },
+    {
+      "test": "Nutrients Data Validation",
+      "status": "PASSED",
+      "details": "Found 8 nutrient deficiencies",
+      "timestamp": "2026-03-26T01:58:07.035667"
+    },
+    {
+      "test": "Farmer Registration",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:07.377132"
+    },
+    {
+      "test": "Registration Token Received",
+      "status": "PASSED",
+      "details": "Token extracted successfully",
+      "timestamp": "2026-03-26T01:58:07.377805"
+    },
+    {
+      "test": "Farmer Login",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:07.698368"
+    },
+    {
+      "test": "Login Token Received",
+      "status": "PASSED",
+      "details": "Login successful",
+      "timestamp": "2026-03-26T01:58:07.699112"
+    },
+    {
+      "test": "Get Farmer Profile",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:07.796911"
+    },
+    {
+      "test": "Create Subscription Order",
+      "status": "FAILED",
+      "details": "Status: 500, Expected: 200, Response: Internal Server Error",
+      "timestamp": "2026-03-26T01:58:08.660265"
+    },
+    {
+      "test": "Create Consultation Request",
+      "status": "FAILED",
+      "details": "Status: 403, Expected: 200, Response: {'detail': 'Active subscription required for consultation'}",
+      "timestamp": "2026-03-26T01:58:08.758492"
+    },
+    {
+      "test": "Get Consultation Requests",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:08.868505"
+    },
+    {
+      "test": "Get Diagnosis History",
+      "status": "PASSED",
+      "details": "Status: 200",
+      "timestamp": "2026-03-26T01:58:08.995196"
+    },
+    {
+      "test": "Duplicate Registration",
+      "status": "FAILED",
+      "details": "Status: 200, Expected: 400, Response: {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5ODc2NTQzMjEwIiwiZXhwIjoxNzc1MDk1MDg5fQ.yOG8O8PJDY4BLXqxcZuT5aeKALdzHIcDRmdSPK6U2Uk', 'farmer': {'id': '7476c82c-02b1-4c74-b705-1b14813a132c', 'mobile': '9876543210', 'name': 'Test Farmer 2', 'bank_details': None, 'land_details': [], 'previous_crops': [], 'subscription': None, 'carbon_credits_enrolled': False, 'created_at': '2026-03-26T01:58:09.305935+00:00'}}",
+      "timestamp": "2026-03-26T01:58:09.322565"
+    },
+    {
+      "test": "Invalid Login",
+      "status": "PASSED",
+      "details": "Status: 401",
+      "timestamp": "2026-03-26T01:58:09.422677"
+    },
+    {
+      "test": "Protected Endpoint Without Auth",
+      "status": "FAILED",
+      "details": "Status: 403, Expected: 401, Response: {'detail': 'Not authenticated'}",
+      "timestamp": "2026-03-26T01:58:09.535570"
+    }
+  ],
+  "timestamp": "2026-03-26T01:58:09.536533"
+}
