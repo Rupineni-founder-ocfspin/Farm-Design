@@ -127,6 +127,32 @@ class NutrientCalculatorInput(BaseModel):
     current_potassium: float  # kg/ha
     organic_carbon: float  # percentage
 
+class SoilAmendmentCreate(BaseModel):
+    amendment_type: str  # ph_acidic, ph_alkaline, organic_carbon, salinity, micronutrient
+    condition_min: Optional[float] = None
+    condition_max: Optional[float] = None
+    material_name: str
+    material_name_te: str
+    quantity_per_acre: str
+    quantity_per_acre_te: str
+    application_method: str
+    application_method_te: str
+    timing: str
+    timing_te: str
+    notes: Optional[str] = None
+    notes_te: Optional[str] = None
+
+class SoilReportRequest(BaseModel):
+    survey_number: str
+    ph: float
+    organic_carbon: float
+    electrical_conductivity: float
+    nitrogen: float
+    phosphorus: float
+    potassium: float
+    selected_crop: Optional[str] = None
+    extent_acres: Optional[float] = None
+
 # ============= AUTH HELPERS =============
 
 def hash_password(password: str) -> str:
@@ -1156,6 +1182,497 @@ async def calculate_nutrient_requirements(data: NutrientCalculatorInput, farmer:
         "oc_note": "Higher organic carbon improves nutrient availability" if data.organic_carbon >= 0.75 else "Increase organic carbon for better nutrient efficiency",
         "oc_note_te": "అధిక సేంద్రీయ కార్బన్ పోషకాల లభ్యతను మెరుగుపరుస్తుంది" if data.organic_carbon >= 0.75 else "మెరుగైన పోషక సామర్థ్యం కోసం సేంద్రీయ కార్బన్ పెంచండి"
     }
+
+# ============= SOIL AMENDMENTS & RECOMMENDATIONS =============
+
+# Default automatic soil amendment recommendations
+DEFAULT_SOIL_AMENDMENTS = [
+    # pH Correction - Acidic Soil (pH < 6.0)
+    {
+        "id": "lime_powder",
+        "amendment_type": "ph_acidic",
+        "condition_min": 4.0,
+        "condition_max": 5.5,
+        "material_name": "Agricultural Lime (iteite limestone powder)",
+        "material_name_te": "వ్యవసాయ సున్నం (సున్నపురాయి పొడి)",
+        "quantity_formula": "ph_deficit * 500",  # kg per acre per 0.5 pH unit
+        "quantity_per_acre": "500-1000 kg/acre for pH below 5.5",
+        "quantity_per_acre_te": "pH 5.5 కంటే తక్కువకు ఎకరానికి 500-1000 కిలోలు",
+        "application_method": "Broadcast evenly and incorporate into soil 2-3 weeks before sowing",
+        "application_method_te": "విత్తనం వేయడానికి 2-3 వారాల ముందు నేలలో సమానంగా చల్లి కలపండి",
+        "timing": "2-3 weeks before sowing/transplanting",
+        "timing_te": "విత్తనం/నాటడానికి 2-3 వారాల ముందు",
+        "notes": "Do not mix with fertilizers. Water the field after application.",
+        "notes_te": "ఎరువులతో కలపకూడదు. వేసిన తర్వాత పొలానికి నీరు పెట్టండి."
+    },
+    {
+        "id": "dolomite",
+        "amendment_type": "ph_acidic",
+        "condition_min": 5.5,
+        "condition_max": 6.0,
+        "material_name": "Dolomite powder (Calcium Magnesium Carbonate)",
+        "material_name_te": "డోలమైట్ పొడి (కాల్షియం మెగ్నీషియం కార్బొనేట్)",
+        "quantity_formula": "ph_deficit * 400",
+        "quantity_per_acre": "300-500 kg/acre for pH 5.5-6.0",
+        "quantity_per_acre_te": "pH 5.5-6.0 కు ఎకరానికి 300-500 కిలోలు",
+        "application_method": "Broadcast and mix with soil before planting",
+        "application_method_te": "నాటడానికి ముందు నేలలో చల్లి కలపండి",
+        "timing": "15-20 days before sowing",
+        "timing_te": "విత్తనం వేయడానికి 15-20 రోజుల ముందు",
+        "notes": "Also supplies Magnesium. Good for Mg deficient soils.",
+        "notes_te": "మెగ్నీషియం కూడా అందిస్తుంది. Mg లోపం ఉన్న నేలలకు మంచిది."
+    },
+    # pH Correction - Alkaline Soil (pH > 7.5)
+    {
+        "id": "gypsum_alkaline",
+        "amendment_type": "ph_alkaline",
+        "condition_min": 7.5,
+        "condition_max": 8.5,
+        "material_name": "Gypsum (Calcium Sulphate)",
+        "material_name_te": "జిప్సం (కాల్షియం సల్ఫేట్)",
+        "quantity_formula": "ph_excess * 400",
+        "quantity_per_acre": "400-600 kg/acre for pH 7.5-8.5",
+        "quantity_per_acre_te": "pH 7.5-8.5 కు ఎకరానికి 400-600 కిలోలు",
+        "application_method": "Broadcast on soil surface and irrigate immediately",
+        "application_method_te": "నేల ఉపరితలంపై చల్లి వెంటనే నీరు పెట్టండి",
+        "timing": "2-3 weeks before sowing, can be applied during crop also",
+        "timing_te": "విత్తనం వేయడానికి 2-3 వారాల ముందు, పంట సమయంలో కూడా వేయవచ్చు",
+        "notes": "Also helps reduce soil salinity. Improves soil structure.",
+        "notes_te": "నేల లవణతను తగ్గించడానికి కూడా సహాయపడుతుంది. నేల నిర్మాణాన్ని మెరుగుపరుస్తుంది."
+    },
+    {
+        "id": "sulphur_alkaline",
+        "amendment_type": "ph_alkaline",
+        "condition_min": 8.5,
+        "condition_max": 10.0,
+        "material_name": "Elemental Sulphur / Sulphur powder",
+        "material_name_te": "గంధకం పొడి",
+        "quantity_formula": "ph_excess * 100",
+        "quantity_per_acre": "100-200 kg/acre for pH above 8.5",
+        "quantity_per_acre_te": "pH 8.5 పైన ఎకరానికి 100-200 కిలోలు",
+        "application_method": "Mix with soil and ensure good moisture for bacterial action",
+        "application_method_te": "నేలతో కలపండి, బాక్టీరియా చర్యకు తగిన తేమ ఉండేలా చూడండి",
+        "timing": "1-2 months before sowing for best results",
+        "timing_te": "మంచి ఫలితాల కోసం విత్తనం వేయడానికి 1-2 నెలల ముందు",
+        "notes": "Slow acting. Needs soil moisture and microbial activity to work.",
+        "notes_te": "నెమ్మదిగా పని చేస్తుంది. పని చేయడానికి నేల తేమ మరియు సూక్ష్మజీవి చర్య అవసరం."
+    },
+    # Organic Carbon Improvement
+    {
+        "id": "fym",
+        "amendment_type": "organic_carbon",
+        "condition_min": 0,
+        "condition_max": 0.5,
+        "material_name": "Farm Yard Manure (FYM) - Well decomposed",
+        "material_name_te": "పశువుల ఎరువు (FYM) - బాగా కుళ్ళిన",
+        "quantity_formula": "oc_deficit * 10000",
+        "quantity_per_acre": "8-10 tonnes/acre for OC below 0.5%",
+        "quantity_per_acre_te": "OC 0.5% కంటే తక్కువకు ఎకరానికి 8-10 టన్నులు",
+        "application_method": "Spread uniformly and incorporate into soil before sowing",
+        "application_method_te": "సమానంగా పరచి విత్తనం వేయడానికి ముందు నేలలో కలపండి",
+        "timing": "3-4 weeks before sowing",
+        "timing_te": "విత్తనం వేయడానికి 3-4 వారాల ముందు",
+        "notes": "Best organic amendment. Also improves soil structure and water holding capacity.",
+        "notes_te": "అత్యుత్తమ సేంద్రీయ సవరణ. నేల నిర్మాణం మరియు నీటి నిల్వ సామర్థ్యాన్ని కూడా మెరుగుపరుస్తుంది."
+    },
+    {
+        "id": "vermicompost",
+        "amendment_type": "organic_carbon",
+        "condition_min": 0.5,
+        "condition_max": 0.75,
+        "material_name": "Vermicompost",
+        "material_name_te": "వర్మీకంపోస్ట్",
+        "quantity_formula": "oc_deficit * 4000",
+        "quantity_per_acre": "2-4 tonnes/acre for OC 0.5-0.75%",
+        "quantity_per_acre_te": "OC 0.5-0.75% కు ఎకరానికి 2-4 టన్నులు",
+        "application_method": "Mix with soil or apply in furrows near root zone",
+        "application_method_te": "నేలతో కలపండి లేదా వేరు జోన్ దగ్గర కందకాలలో వేయండి",
+        "timing": "At sowing or transplanting time",
+        "timing_te": "విత్తనం వేసేటప్పుడు లేదా నాటేటప్పుడు",
+        "notes": "Rich in nutrients and beneficial microbes. Can be used for all crops.",
+        "notes_te": "పోషకాలు మరియు ప్రయోజనకరమైన సూక్ష్మజీవులతో సమృద్ధి. అన్ని పంటలకు వాడవచ్చు."
+    },
+    {
+        "id": "green_manure",
+        "amendment_type": "organic_carbon",
+        "condition_min": 0,
+        "condition_max": 0.75,
+        "material_name": "Green Manure (Dhaincha/Sesbania/Sunhemp)",
+        "material_name_te": "పచ్చి ఎరువు (ధైంచా/జీలుగ/జనుము)",
+        "quantity_formula": "fixed",
+        "quantity_per_acre": "Sow 8-10 kg seeds/acre, incorporate at 45-50 days",
+        "quantity_per_acre_te": "ఎకరానికి 8-10 కిలో విత్తనాలు వేసి, 45-50 రోజులకు కలపండి",
+        "application_method": "Sow green manure crop, plough into soil at flowering stage",
+        "application_method_te": "పచ్చి ఎరువు పంట వేసి, పూత దశలో నేలలో కలపండి",
+        "timing": "Grow as pre-monsoon or summer crop",
+        "timing_te": "ఋతుపవనాలకు ముందు లేదా వేసవి పంటగా పండించండి",
+        "notes": "Adds 25-30 kg N/acre. Best for improving soil health long-term.",
+        "notes_te": "ఎకరానికి 25-30 కిలో N జోడిస్తుంది. దీర్ఘకాలిక నేల ఆరోగ్యానికి ఉత్తమం."
+    },
+    # Salinity Correction
+    {
+        "id": "gypsum_salinity",
+        "amendment_type": "salinity",
+        "condition_min": 2.0,
+        "condition_max": 4.0,
+        "material_name": "Gypsum for Saline Soil Reclamation",
+        "material_name_te": "లవణ నేల పునరుద్ధరణ కోసం జిప్సం",
+        "quantity_formula": "ec * 200",
+        "quantity_per_acre": "400-800 kg/acre for EC 2-4 dS/m",
+        "quantity_per_acre_te": "EC 2-4 dS/m కు ఎకరానికి 400-800 కిలోలు",
+        "application_method": "Apply before monsoon, flood the field to leach salts",
+        "application_method_te": "ఋతుపవనాలకు ముందు వేసి, లవణాలను తీసివేయడానికి పొలాన్ని నీటితో నింపండి",
+        "timing": "Before monsoon season for natural leaching",
+        "timing_te": "సహజ లీచింగ్ కోసం ఋతుపవనాల ముందు",
+        "notes": "Ensure good drainage. Multiple applications may be needed for high EC.",
+        "notes_te": "మంచి నీటి పారుదల నిర్ధారించండి. అధిక EC కి అనేక సార్లు వేయాల్సి రావచ్చు."
+    },
+    # Micronutrient Corrections
+    {
+        "id": "zinc_sulphate",
+        "amendment_type": "micronutrient",
+        "condition_min": 0,
+        "condition_max": 100,
+        "material_name": "Zinc Sulphate (ZnSO4)",
+        "material_name_te": "జింక్ సల్ఫేట్",
+        "quantity_formula": "fixed",
+        "quantity_per_acre": "10-20 kg/acre (soil) or 5g/L spray (foliar)",
+        "quantity_per_acre_te": "ఎకరానికి 10-20 కిలో (నేల) లేదా 5గ్రా/L స్ప్రే (ఫోలియర్)",
+        "application_method": "Mix with FYM and apply to soil, or foliar spray at vegetative stage",
+        "application_method_te": "FYM తో కలిపి నేలకు వేయండి, లేదా వృద్ధి దశలో ఫోలియర్ స్ప్రే చేయండి",
+        "timing": "Basal application or 25-30 DAS for spray",
+        "timing_te": "బేసల్ అప్లికేషన్ లేదా స్ప్రే కోసం 25-30 DAS",
+        "notes": "Essential for rice, maize, wheat. Deficiency common in calcareous soils.",
+        "notes_te": "వరి, మొక్కజొన్న, గోధుమలకు అవసరం. సున్నపు నేలల్లో లోపం సాధారణం."
+    },
+    {
+        "id": "ferrous_sulphate",
+        "amendment_type": "micronutrient",
+        "condition_min": 0,
+        "condition_max": 100,
+        "material_name": "Ferrous Sulphate (FeSO4)",
+        "material_name_te": "ఫెర్రస్ సల్ఫేట్",
+        "quantity_formula": "fixed",
+        "quantity_per_acre": "20-25 kg/acre (soil) or 10g/L spray",
+        "quantity_per_acre_te": "ఎకరానికి 20-25 కిలో (నేల) లేదా 10గ్రా/L స్ప్రే",
+        "application_method": "Apply to soil with FYM or foliar spray",
+        "application_method_te": "FYM తో నేలకు వేయండి లేదా ఫోలియర్ స్ప్రే చేయండి",
+        "timing": "At sowing or 30 DAS for foliar",
+        "timing_te": "విత్తనం వేసేటప్పుడు లేదా ఫోలియర్ కోసం 30 DAS",
+        "notes": "Deficiency common in high pH soils. Causes interveinal chlorosis.",
+        "notes_te": "అధిక pH నేలల్లో లోపం సాధారణం. సిరల మధ్య పసుపుకు కారణం."
+    },
+    {
+        "id": "borax",
+        "amendment_type": "micronutrient",
+        "condition_min": 0,
+        "condition_max": 100,
+        "material_name": "Borax (Sodium Borate)",
+        "material_name_te": "బోరాక్స్ (సోడియం బోరేట్)",
+        "quantity_formula": "fixed",
+        "quantity_per_acre": "4-5 kg/acre (soil) or 2g/L spray",
+        "quantity_per_acre_te": "ఎకరానికి 4-5 కిలో (నేల) లేదా 2గ్రా/L స్ప్రే",
+        "application_method": "Mix with sand and broadcast, or foliar spray at flowering",
+        "application_method_te": "ఇసుకతో కలిపి చల్లండి, లేదా పూత సమయంలో ఫోలియర్ స్ప్రే చేయండి",
+        "timing": "Basal or at flowering stage",
+        "timing_te": "బేసల్ లేదా పూత దశలో",
+        "notes": "Important for groundnut, sunflower, vegetables. Improves flowering and fruit set.",
+        "notes_te": "వేరుశెనగ, పొద్దుతిరుగుడు, కూరగాయలకు ముఖ్యం. పూత మరియు కాయ సెట్టింగ్ మెరుగుపరుస్తుంది."
+    }
+]
+
+@api_router.get("/soil/amendments")
+async def get_all_amendments():
+    """Get all soil amendments from database or defaults"""
+    amendments = await db.soil_amendments.find({}, {"_id": 0}).to_list(100)
+    if not amendments:
+        # Initialize with defaults
+        await db.soil_amendments.insert_many(DEFAULT_SOIL_AMENDMENTS)
+        amendments = DEFAULT_SOIL_AMENDMENTS
+    return amendments
+
+@api_router.get("/soil/amendments/{amendment_type}")
+async def get_amendments_by_type(amendment_type: str):
+    """Get amendments by type (ph_acidic, ph_alkaline, organic_carbon, salinity, micronutrient)"""
+    amendments = await db.soil_amendments.find(
+        {"amendment_type": amendment_type}, 
+        {"_id": 0}
+    ).to_list(50)
+    if not amendments:
+        amendments = [a for a in DEFAULT_SOIL_AMENDMENTS if a["amendment_type"] == amendment_type]
+    return amendments
+
+@api_router.post("/soil/amendments")
+async def create_amendment(data: SoilAmendmentCreate, farmer: dict = Depends(get_current_farmer)):
+    """Create new soil amendment - Admin only"""
+    if not farmer.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    amendment_doc = {
+        "id": str(uuid.uuid4())[:8],
+        **data.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_by": farmer["mobile"]
+    }
+    await db.soil_amendments.insert_one(amendment_doc)
+    return {"status": "success", "amendment": amendment_doc}
+
+@api_router.put("/soil/amendments/{amendment_id}")
+async def update_amendment(amendment_id: str, data: SoilAmendmentCreate, farmer: dict = Depends(get_current_farmer)):
+    """Update soil amendment - Admin only"""
+    if not farmer.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    result = await db.soil_amendments.update_one(
+        {"id": amendment_id},
+        {"$set": {**data.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Amendment not found")
+    return {"status": "success", "message": "Amendment updated"}
+
+@api_router.delete("/soil/amendments/{amendment_id}")
+async def delete_amendment(amendment_id: str, farmer: dict = Depends(get_current_farmer)):
+    """Delete soil amendment - Admin only"""
+    if not farmer.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    result = await db.soil_amendments.delete_one({"id": amendment_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Amendment not found")
+    return {"status": "success", "message": "Amendment deleted"}
+
+@api_router.post("/soil/generate-report")
+async def generate_soil_report(data: SoilReportRequest, farmer: dict = Depends(get_current_farmer)):
+    """Generate comprehensive soil report with automatic recommendations"""
+    
+    recommendations = []
+    
+    # Get all amendments
+    amendments = await db.soil_amendments.find({}, {"_id": 0}).to_list(100)
+    if not amendments:
+        amendments = DEFAULT_SOIL_AMENDMENTS
+    
+    # pH Recommendations
+    if data.ph < 6.0:
+        ph_deficit = 6.5 - data.ph
+        for amend in amendments:
+            if amend["amendment_type"] == "ph_acidic":
+                if amend.get("condition_min", 0) <= data.ph <= amend.get("condition_max", 14):
+                    # Calculate quantity
+                    quantity_kg = int(ph_deficit * 500)  # 500 kg per 0.5 pH unit
+                    recommendations.append({
+                        "category": "pH Correction (Acidic Soil)",
+                        "category_te": "pH సరిదిద్దడం (ఆమ్ల నేల)",
+                        "priority": "high",
+                        "material": amend["material_name"],
+                        "material_te": amend["material_name_te"],
+                        "calculated_quantity": f"{quantity_kg} kg/acre (for pH {data.ph} → 6.5)",
+                        "calculated_quantity_te": f"{quantity_kg} కిలో/ఎకరం (pH {data.ph} → 6.5 కోసం)",
+                        "recommended_quantity": amend["quantity_per_acre"],
+                        "recommended_quantity_te": amend["quantity_per_acre_te"],
+                        "method": amend["application_method"],
+                        "method_te": amend["application_method_te"],
+                        "timing": amend["timing"],
+                        "timing_te": amend["timing_te"],
+                        "notes": amend.get("notes", ""),
+                        "notes_te": amend.get("notes_te", "")
+                    })
+                    break
+    
+    elif data.ph > 7.5:
+        ph_excess = data.ph - 7.0
+        for amend in amendments:
+            if amend["amendment_type"] == "ph_alkaline":
+                if amend.get("condition_min", 0) <= data.ph <= amend.get("condition_max", 14):
+                    quantity_kg = int(ph_excess * 400)
+                    recommendations.append({
+                        "category": "pH Correction (Alkaline Soil)",
+                        "category_te": "pH సరిదిద్దడం (క్షార నేల)",
+                        "priority": "high",
+                        "material": amend["material_name"],
+                        "material_te": amend["material_name_te"],
+                        "calculated_quantity": f"{quantity_kg} kg/acre (for pH {data.ph} → 7.0)",
+                        "calculated_quantity_te": f"{quantity_kg} కిలో/ఎకరం (pH {data.ph} → 7.0 కోసం)",
+                        "recommended_quantity": amend["quantity_per_acre"],
+                        "recommended_quantity_te": amend["quantity_per_acre_te"],
+                        "method": amend["application_method"],
+                        "method_te": amend["application_method_te"],
+                        "timing": amend["timing"],
+                        "timing_te": amend["timing_te"],
+                        "notes": amend.get("notes", ""),
+                        "notes_te": amend.get("notes_te", "")
+                    })
+                    break
+    
+    # Organic Carbon Recommendations
+    if data.organic_carbon < 0.75:
+        oc_deficit = 0.75 - data.organic_carbon
+        for amend in amendments:
+            if amend["amendment_type"] == "organic_carbon":
+                if amend.get("condition_min", 0) <= data.organic_carbon <= amend.get("condition_max", 10):
+                    if data.organic_carbon < 0.5:
+                        quantity = "8-10 tonnes/acre"
+                        quantity_te = "ఎకరానికి 8-10 టన్నులు"
+                    else:
+                        quantity = "4-6 tonnes/acre"
+                        quantity_te = "ఎకరానికి 4-6 టన్నులు"
+                    
+                    recommendations.append({
+                        "category": "Organic Carbon Improvement",
+                        "category_te": "సేంద్రీయ కార్బన్ మెరుగుదల",
+                        "priority": "high" if data.organic_carbon < 0.5 else "medium",
+                        "material": amend["material_name"],
+                        "material_te": amend["material_name_te"],
+                        "calculated_quantity": f"{quantity} (current OC: {data.organic_carbon}%)",
+                        "calculated_quantity_te": f"{quantity_te} (ప్రస్తుత OC: {data.organic_carbon}%)",
+                        "recommended_quantity": amend["quantity_per_acre"],
+                        "recommended_quantity_te": amend["quantity_per_acre_te"],
+                        "method": amend["application_method"],
+                        "method_te": amend["application_method_te"],
+                        "timing": amend["timing"],
+                        "timing_te": amend["timing_te"],
+                        "notes": amend.get("notes", ""),
+                        "notes_te": amend.get("notes_te", "")
+                    })
+    
+    # Salinity Recommendations
+    if data.electrical_conductivity > 2.0:
+        for amend in amendments:
+            if amend["amendment_type"] == "salinity":
+                quantity_kg = int(data.electrical_conductivity * 200)
+                recommendations.append({
+                    "category": "Salinity Management",
+                    "category_te": "లవణత నిర్వహణ",
+                    "priority": "high" if data.electrical_conductivity > 4 else "medium",
+                    "material": amend["material_name"],
+                    "material_te": amend["material_name_te"],
+                    "calculated_quantity": f"{quantity_kg} kg/acre (EC: {data.electrical_conductivity} dS/m)",
+                    "calculated_quantity_te": f"{quantity_kg} కిలో/ఎకరం (EC: {data.electrical_conductivity} dS/m)",
+                    "recommended_quantity": amend["quantity_per_acre"],
+                    "recommended_quantity_te": amend["quantity_per_acre_te"],
+                    "method": amend["application_method"],
+                    "method_te": amend["application_method_te"],
+                    "timing": amend["timing"],
+                    "timing_te": amend["timing_te"],
+                    "notes": amend.get("notes", ""),
+                    "notes_te": amend.get("notes_te", "")
+                })
+                break
+    
+    # Micronutrient Recommendations (always suggest based on pH)
+    micronutrients_to_add = []
+    if data.ph > 7.5:  # Alkaline soils often have micronutrient issues
+        micronutrients_to_add = ["zinc_sulphate", "ferrous_sulphate"]
+    elif data.ph < 5.5:  # Very acidic
+        micronutrients_to_add = ["borax"]
+    
+    for micro_id in micronutrients_to_add:
+        for amend in amendments:
+            if amend["amendment_type"] == "micronutrient" and amend.get("id") == micro_id:
+                recommendations.append({
+                    "category": "Micronutrient Application",
+                    "category_te": "సూక్ష్మపోషక అప్లికేషన్",
+                    "priority": "medium",
+                    "material": amend["material_name"],
+                    "material_te": amend["material_name_te"],
+                    "calculated_quantity": "As per soil test",
+                    "calculated_quantity_te": "నేల పరీక్ష ప్రకారం",
+                    "recommended_quantity": amend["quantity_per_acre"],
+                    "recommended_quantity_te": amend["quantity_per_acre_te"],
+                    "method": amend["application_method"],
+                    "method_te": amend["application_method_te"],
+                    "timing": amend["timing"],
+                    "timing_te": amend["timing_te"],
+                    "notes": amend.get("notes", ""),
+                    "notes_te": amend.get("notes_te", "")
+                })
+    
+    # Generate fertilizer recommendations if crop selected
+    fertilizer_recommendations = None
+    if data.selected_crop and data.extent_acres:
+        crop = CROP_SOIL_REQUIREMENTS.get(data.selected_crop)
+        if crop:
+            hectares = data.extent_acres * 0.4047
+            n_deficit = max(0, crop["nitrogen_required"] - data.nitrogen)
+            p_deficit = max(0, crop["phosphorus_required"] - data.phosphorus)
+            k_deficit = max(0, crop["potassium_required"] - data.potassium)
+            
+            urea_kg = round((n_deficit * hectares) / 0.46, 1)
+            dap_kg = round((p_deficit * hectares) / 0.46, 1)
+            mop_kg = round((k_deficit * hectares) / 0.60, 1)
+            
+            fertilizer_recommendations = {
+                "crop": crop["name"],
+                "crop_te": crop["name_te"],
+                "area_acres": data.extent_acres,
+                "urea_kg": urea_kg,
+                "dap_kg": dap_kg,
+                "mop_kg": mop_kg,
+                "application_schedule": [
+                    {"stage": "Basal (at sowing)", "stage_te": "బేసల్ (విత్తనం వేసేటప్పుడు)", "urea": round(urea_kg * 0.5, 1), "dap": dap_kg, "mop": round(mop_kg * 0.5, 1)},
+                    {"stage": "30 DAS", "stage_te": "30 రోజులు", "urea": round(urea_kg * 0.25, 1), "dap": 0, "mop": round(mop_kg * 0.25, 1)},
+                    {"stage": "60 DAS", "stage_te": "60 రోజులు", "urea": round(urea_kg * 0.25, 1), "dap": 0, "mop": round(mop_kg * 0.25, 1)}
+                ]
+            }
+    
+    # Create report
+    report = {
+        "id": str(uuid.uuid4()),
+        "farmer_mobile": farmer["mobile"],
+        "farmer_name": farmer["name"],
+        "survey_number": data.survey_number,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "soil_parameters": {
+            "ph": data.ph,
+            "organic_carbon": data.organic_carbon,
+            "electrical_conductivity": data.electrical_conductivity,
+            "nitrogen": data.nitrogen,
+            "phosphorus": data.phosphorus,
+            "potassium": data.potassium
+        },
+        "soil_status": {
+            "ph_status": "Acidic" if data.ph < 6.0 else ("Alkaline" if data.ph > 7.5 else "Normal"),
+            "ph_status_te": "ఆమ్లం" if data.ph < 6.0 else ("క్షారం" if data.ph > 7.5 else "సాధారణం"),
+            "oc_status": "Very Low" if data.organic_carbon < 0.4 else ("Low" if data.organic_carbon < 0.75 else "Adequate"),
+            "oc_status_te": "చాలా తక్కువ" if data.organic_carbon < 0.4 else ("తక్కువ" if data.organic_carbon < 0.75 else "సరిపోతుంది"),
+            "ec_status": "Normal" if data.electrical_conductivity < 2 else ("Saline" if data.electrical_conductivity < 4 else "Highly Saline"),
+            "ec_status_te": "సాధారణం" if data.electrical_conductivity < 2 else ("లవణం" if data.electrical_conductivity < 4 else "అధిక లవణం")
+        },
+        "recommendations": recommendations,
+        "fertilizer_recommendations": fertilizer_recommendations,
+        "program_info": {
+            "name": "OCF-SPIN",
+            "full_name": "Organic Carbon Farming - Seeds, Pests, Infections, Nutrients",
+            "created_by": "Rupineni Kaanthi",
+            "contact": "Program Director"
+        }
+    }
+    
+    # Save report to database
+    await db.soil_reports.insert_one(report)
+    
+    return report
+
+@api_router.get("/soil/reports")
+async def get_farmer_reports(farmer: dict = Depends(get_current_farmer)):
+    """Get all reports for a farmer"""
+    reports = await db.soil_reports.find(
+        {"farmer_mobile": farmer["mobile"]},
+        {"_id": 0}
+    ).sort("generated_at", -1).to_list(50)
+    return reports
+
+@api_router.get("/soil/reports/{report_id}")
+async def get_report_by_id(report_id: str, farmer: dict = Depends(get_current_farmer)):
+    """Get specific report"""
+    report = await db.soil_reports.find_one(
+        {"id": report_id},
+        {"_id": 0}
+    )
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return report
 
 # ============= HEALTH CHECK =============
 
