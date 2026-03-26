@@ -17,6 +17,7 @@ import { NutrientsPage } from "./pages/NutrientsPage";
 import { DiagnosisPage } from "./pages/DiagnosisPage";
 import { ConsultationPage } from "./pages/ConsultationPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { SoilCalculatorPage } from "./pages/SoilCalculatorPage";
 import { Loader2 } from "lucide-react";
 
 // Protected Route Component
@@ -115,6 +116,11 @@ function AppContent() {
           <Route path="/profile" element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          } />
+          <Route path="/soil-calculator" element={
+            <ProtectedRoute>
+              <SoilCalculatorPage />
             </ProtectedRoute>
           } />
           

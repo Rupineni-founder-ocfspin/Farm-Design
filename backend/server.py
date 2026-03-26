@@ -100,6 +100,33 @@ class PrecautionUpdate(BaseModel):
     precautions: str
     precautions_te: str
 
+class SoilAnalysis(BaseModel):
+    survey_number: str
+    ph: float  # 0-14
+    organic_carbon: float  # percentage
+    electrical_conductivity: float  # dS/m
+    nitrogen: float  # kg/ha
+    phosphorus: float  # kg/ha
+    potassium: float  # kg/ha
+    analysis_date: Optional[str] = None
+
+class SoilAnalysisCreate(BaseModel):
+    survey_number: str
+    ph: float
+    organic_carbon: float
+    electrical_conductivity: float
+    nitrogen: float
+    phosphorus: float
+    potassium: float
+
+class NutrientCalculatorInput(BaseModel):
+    crop_id: str
+    extent_acres: float
+    current_nitrogen: float  # kg/ha
+    current_phosphorus: float  # kg/ha
+    current_potassium: float  # kg/ha
+    organic_carbon: float  # percentage
+
 # ============= AUTH HELPERS =============
 
 def hash_password(password: str) -> str:
@@ -747,6 +774,388 @@ async def get_consultation_requests(farmer: dict = Depends(get_current_farmer)):
         {"_id": 0}
     ).sort("created_at", -1).to_list(20)
     return requests
+
+# ============= SOIL ANALYSIS & CROP CALCULATOR =============
+
+# Crop soil requirements database
+CROP_SOIL_REQUIREMENTS = {
+    "rice": {
+        "name": "Rice", "name_te": "వరి",
+        "ph_min": 5.5, "ph_max": 7.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 0.75,
+        "ec_max": 4.0,  # dS/m - tolerant to moderate salinity
+        "nitrogen_required": 120,  # kg/ha
+        "phosphorus_required": 60,  # kg/ha
+        "potassium_required": 60,  # kg/ha
+        "description": "Requires waterlogged conditions, slightly acidic to neutral pH",
+        "description_te": "నీటి నిలువ పరిస్థితులు అవసరం, కొద్దిగా ఆమ్లం నుండి తటస్థ pH"
+    },
+    "chilli": {
+        "name": "Chilli", "name_te": "మిరప",
+        "ph_min": 6.0, "ph_max": 7.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 1.5,  # Sensitive to salinity
+        "nitrogen_required": 100,
+        "phosphorus_required": 50,
+        "potassium_required": 50,
+        "description": "Well-drained loamy soil, sensitive to waterlogging and salinity",
+        "description_te": "బాగా నీరు పోయే నేల, నీటి నిలువ మరియు లవణానికి సున్నితం"
+    },
+    "tomato": {
+        "name": "Tomato", "name_te": "టమాటా",
+        "ph_min": 6.0, "ph_max": 7.5, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 2.5,
+        "nitrogen_required": 150,
+        "phosphorus_required": 60,
+        "potassium_required": 100,
+        "description": "Requires well-drained fertile soil rich in organic matter",
+        "description_te": "సేంద్రీయ పదార్థంతో సారవంతమైన నీటి పారుదల నేల అవసరం"
+    },
+    "cotton": {
+        "name": "Cotton", "name_te": "పత్తి",
+        "ph_min": 6.0, "ph_max": 8.0, "ph_optimal": 7.0,
+        "organic_carbon_min": 0.4, "organic_carbon_optimal": 0.75,
+        "ec_max": 6.0,  # Moderately tolerant
+        "nitrogen_required": 80,
+        "phosphorus_required": 40,
+        "potassium_required": 40,
+        "description": "Deep black cotton soil preferred, tolerant to moderate salinity",
+        "description_te": "లోతైన నల్ల పత్తి నేల అనుకూలం, మితమైన లవణానికి సహనం"
+    },
+    "groundnut": {
+        "name": "Groundnut", "name_te": "వేరుశెనగ",
+        "ph_min": 5.5, "ph_max": 7.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.4, "organic_carbon_optimal": 0.75,
+        "ec_max": 2.0,
+        "nitrogen_required": 25,  # Low - fixes own nitrogen
+        "phosphorus_required": 50,
+        "potassium_required": 40,
+        "description": "Light sandy loam soil, needs calcium for pod development",
+        "description_te": "తేలికపాటి ఇసుక నేల, కాయ అభివృద్ధికి కాల్షియం అవసరం"
+    },
+    "maize": {
+        "name": "Maize", "name_te": "మొక్కజొన్న",
+        "ph_min": 5.5, "ph_max": 7.5, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 2.5,
+        "nitrogen_required": 150,
+        "phosphorus_required": 60,
+        "potassium_required": 40,
+        "description": "Heavy feeder, requires fertile well-drained soil",
+        "description_te": "భారీ తినేది, సారవంతమైన నీటి పారుదల నేల అవసరం"
+    },
+    "sugarcane": {
+        "name": "Sugarcane", "name_te": "చెరకు",
+        "ph_min": 6.0, "ph_max": 8.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 4.0,
+        "nitrogen_required": 250,
+        "phosphorus_required": 100,
+        "potassium_required": 120,
+        "description": "Deep fertile loamy soil with good water retention",
+        "description_te": "మంచి నీటి నిల్వతో లోతైన సారవంతమైన నేల"
+    },
+    "onion": {
+        "name": "Onion", "name_te": "ఉల్లిపాయ",
+        "ph_min": 6.0, "ph_max": 7.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 1.2,  # Very sensitive
+        "nitrogen_required": 100,
+        "phosphorus_required": 50,
+        "potassium_required": 100,
+        "description": "Light loamy soil, very sensitive to salinity",
+        "description_te": "తేలికపాటి నేల, లవణానికి చాలా సున్నితం"
+    },
+    "turmeric": {
+        "name": "Turmeric", "name_te": "పసుపు",
+        "ph_min": 5.5, "ph_max": 7.5, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.75, "organic_carbon_optimal": 1.5,
+        "ec_max": 2.0,
+        "nitrogen_required": 60,
+        "phosphorus_required": 50,
+        "potassium_required": 120,
+        "description": "Rich loamy soil with high organic matter content",
+        "description_te": "అధిక సేంద్రీయ పదార్థంతో సారవంతమైన నేల"
+    },
+    "banana": {
+        "name": "Banana", "name_te": "అరటి",
+        "ph_min": 6.0, "ph_max": 7.5, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.75, "organic_carbon_optimal": 1.5,
+        "ec_max": 1.0,  # Sensitive
+        "nitrogen_required": 200,
+        "phosphorus_required": 60,
+        "potassium_required": 300,
+        "description": "Deep fertile well-drained soil, high potassium demand",
+        "description_te": "లోతైన సారవంతమైన నేల, అధిక పొటాషియం డిమాండ్"
+    },
+    "mango": {
+        "name": "Mango", "name_te": "మామిడి",
+        "ph_min": 5.5, "ph_max": 7.5, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.5, "organic_carbon_optimal": 1.0,
+        "ec_max": 3.0,
+        "nitrogen_required": 500,  # g per tree
+        "phosphorus_required": 250,
+        "potassium_required": 500,
+        "description": "Deep alluvial soil, drought tolerant once established",
+        "description_te": "లోతైన ఒండ్రు నేల, స్థిరపడిన తర్వాత కరువును తట్టుకుంటుంది"
+    },
+    "papaya": {
+        "name": "Papaya", "name_te": "బొప్పాయి",
+        "ph_min": 6.0, "ph_max": 7.0, "ph_optimal": 6.5,
+        "organic_carbon_min": 0.75, "organic_carbon_optimal": 1.5,
+        "ec_max": 1.5,
+        "nitrogen_required": 200,
+        "phosphorus_required": 200,
+        "potassium_required": 400,
+        "description": "Well-drained fertile soil, sensitive to waterlogging",
+        "description_te": "నీటి పారుదల సారవంతమైన నేల, నీటి నిలువకు సున్నితం"
+    }
+}
+
+@api_router.get("/soil/crop-requirements")
+async def get_all_crop_requirements():
+    """Get soil requirements for all crops"""
+    return CROP_SOIL_REQUIREMENTS
+
+@api_router.get("/soil/crop-requirements/{crop_id}")
+async def get_crop_requirements(crop_id: str):
+    """Get soil requirements for a specific crop"""
+    if crop_id not in CROP_SOIL_REQUIREMENTS:
+        raise HTTPException(status_code=404, detail="Crop not found")
+    return CROP_SOIL_REQUIREMENTS[crop_id]
+
+@api_router.post("/soil/analysis")
+async def save_soil_analysis(data: SoilAnalysisCreate, farmer: dict = Depends(get_current_farmer)):
+    """Save soil analysis for a farmer's land"""
+    analysis_doc = {
+        "id": str(uuid.uuid4()),
+        "farmer_mobile": farmer["mobile"],
+        "survey_number": data.survey_number,
+        "ph": data.ph,
+        "organic_carbon": data.organic_carbon,
+        "electrical_conductivity": data.electrical_conductivity,
+        "nitrogen": data.nitrogen,
+        "phosphorus": data.phosphorus,
+        "potassium": data.potassium,
+        "analysis_date": datetime.now(timezone.utc).isoformat()
+    }
+    
+    # Update or insert
+    await db.soil_analysis.update_one(
+        {"farmer_mobile": farmer["mobile"], "survey_number": data.survey_number},
+        {"$set": analysis_doc},
+        upsert=True
+    )
+    
+    return {"status": "success", "message": "Soil analysis saved", "data": analysis_doc}
+
+@api_router.get("/soil/analysis")
+async def get_soil_analysis(farmer: dict = Depends(get_current_farmer)):
+    """Get all soil analysis for farmer's lands"""
+    analyses = await db.soil_analysis.find(
+        {"farmer_mobile": farmer["mobile"]},
+        {"_id": 0}
+    ).to_list(50)
+    return analyses
+
+@api_router.get("/soil/analysis/{survey_number}")
+async def get_soil_analysis_by_survey(survey_number: str, farmer: dict = Depends(get_current_farmer)):
+    """Get soil analysis for a specific land"""
+    analysis = await db.soil_analysis.find_one(
+        {"farmer_mobile": farmer["mobile"], "survey_number": survey_number},
+        {"_id": 0}
+    )
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Soil analysis not found for this survey number")
+    return analysis
+
+@api_router.post("/soil/check-suitability")
+async def check_crop_suitability(data: dict, farmer: dict = Depends(get_current_farmer)):
+    """Check which crops are suitable for given soil parameters"""
+    ph = data.get("ph", 7.0)
+    organic_carbon = data.get("organic_carbon", 0.5)
+    ec = data.get("electrical_conductivity", 1.0)
+    
+    suitable_crops = []
+    partially_suitable = []
+    not_suitable = []
+    
+    for crop_id, crop in CROP_SOIL_REQUIREMENTS.items():
+        score = 0
+        issues = []
+        issues_te = []
+        
+        # Check pH
+        if crop["ph_min"] <= ph <= crop["ph_max"]:
+            if abs(ph - crop["ph_optimal"]) <= 0.5:
+                score += 30  # Optimal
+            else:
+                score += 20  # Within range
+        else:
+            if ph < crop["ph_min"]:
+                issues.append(f"pH too low (need {crop['ph_min']}-{crop['ph_max']})")
+                issues_te.append(f"pH చాలా తక్కువ ({crop['ph_min']}-{crop['ph_max']} అవసరం)")
+            else:
+                issues.append(f"pH too high (need {crop['ph_min']}-{crop['ph_max']})")
+                issues_te.append(f"pH చాలా ఎక్కువ ({crop['ph_min']}-{crop['ph_max']} అవసరం)")
+        
+        # Check Organic Carbon
+        if organic_carbon >= crop["organic_carbon_optimal"]:
+            score += 35
+        elif organic_carbon >= crop["organic_carbon_min"]:
+            score += 20
+        else:
+            issues.append(f"Organic carbon low (need >{crop['organic_carbon_min']}%)")
+            issues_te.append(f"సేంద్రీయ కార్బన్ తక్కువ (>{crop['organic_carbon_min']}% అవసరం)")
+        
+        # Check EC
+        if ec <= crop["ec_max"]:
+            score += 35
+        else:
+            issues.append(f"Salinity too high (max {crop['ec_max']} dS/m)")
+            issues_te.append(f"లవణత చాలా ఎక్కువ (గరిష్టం {crop['ec_max']} dS/m)")
+        
+        crop_result = {
+            "crop_id": crop_id,
+            "name": crop["name"],
+            "name_te": crop["name_te"],
+            "suitability_score": score,
+            "issues": issues,
+            "issues_te": issues_te,
+            "description": crop["description"],
+            "description_te": crop["description_te"]
+        }
+        
+        if score >= 70:
+            crop_result["status"] = "suitable"
+            crop_result["status_te"] = "అనుకూలం"
+            suitable_crops.append(crop_result)
+        elif score >= 40:
+            crop_result["status"] = "partially_suitable"
+            crop_result["status_te"] = "పాక్షికంగా అనుకూలం"
+            partially_suitable.append(crop_result)
+        else:
+            crop_result["status"] = "not_suitable"
+            crop_result["status_te"] = "అనుకూలం కాదు"
+            not_suitable.append(crop_result)
+    
+    return {
+        "soil_parameters": {
+            "ph": ph,
+            "organic_carbon": organic_carbon,
+            "electrical_conductivity": ec
+        },
+        "suitable_crops": sorted(suitable_crops, key=lambda x: x["suitability_score"], reverse=True),
+        "partially_suitable": sorted(partially_suitable, key=lambda x: x["suitability_score"], reverse=True),
+        "not_suitable": not_suitable
+    }
+
+@api_router.post("/soil/calculate-nutrients")
+async def calculate_nutrient_requirements(data: NutrientCalculatorInput, farmer: dict = Depends(get_current_farmer)):
+    """Calculate fertilizer requirements for a specific crop"""
+    if data.crop_id not in CROP_SOIL_REQUIREMENTS:
+        raise HTTPException(status_code=404, detail="Crop not found")
+    
+    crop = CROP_SOIL_REQUIREMENTS[data.crop_id]
+    
+    # Convert acres to hectares (1 acre = 0.4047 hectare)
+    hectares = data.extent_acres * 0.4047
+    
+    # Calculate deficit (required - available)
+    n_deficit = max(0, crop["nitrogen_required"] - data.current_nitrogen)
+    p_deficit = max(0, crop["phosphorus_required"] - data.current_phosphorus)
+    k_deficit = max(0, crop["potassium_required"] - data.current_potassium)
+    
+    # Organic carbon adjustment - higher OC means better nutrient availability
+    oc_factor = 1.0
+    if data.organic_carbon >= 1.0:
+        oc_factor = 0.85  # 15% less fertilizer needed
+    elif data.organic_carbon >= 0.75:
+        oc_factor = 0.92
+    elif data.organic_carbon < 0.4:
+        oc_factor = 1.1  # Need 10% more
+    
+    # Calculate total requirement per hectare adjusted for OC
+    n_per_ha = n_deficit * oc_factor
+    p_per_ha = p_deficit * oc_factor
+    k_per_ha = k_deficit * oc_factor
+    
+    # Total for the given area
+    total_n = n_per_ha * hectares
+    total_p = p_per_ha * hectares
+    total_k = k_per_ha * hectares
+    
+    # Calculate fertilizer quantities
+    # Urea = 46% N, DAP = 18% N + 46% P2O5, MOP = 60% K2O
+    urea_kg = (total_n / 0.46) if total_n > 0 else 0
+    dap_kg = (total_p / 0.46) if total_p > 0 else 0  # P2O5
+    mop_kg = (total_k / 0.60) if total_k > 0 else 0  # K2O
+    
+    # Organic alternatives (per acre)
+    organic_recommendations = []
+    organic_recommendations_te = []
+    
+    if data.organic_carbon < 0.75:
+        organic_recommendations.append("Apply 5-10 tonnes FYM/acre to improve organic carbon")
+        organic_recommendations_te.append("సేంద్రీయ కార్బన్ మెరుగుపరచడానికి ఎకరానికి 5-10 టన్నుల పశువుల ఎరువు వేయండి")
+    
+    if n_deficit > 50:
+        organic_recommendations.append("Use green manure (Dhaincha, Sesbania) or vermicompost")
+        organic_recommendations_te.append("పచ్చి ఎరువు (ధైంచా, జీలుగ) లేదా వర్మీకంపోస్ట్ వాడండి")
+    
+    if p_deficit > 30:
+        organic_recommendations.append("Apply bone meal (300-500 kg/acre) or rock phosphate")
+        organic_recommendations_te.append("ఎముక పొడి (300-500 కిలో/ఎకరం) లేదా రాక్ ఫాస్ఫేట్ వేయండి")
+    
+    if k_deficit > 30:
+        organic_recommendations.append("Apply wood ash (50-100 kg/acre) or banana stem compost")
+        organic_recommendations_te.append("కట్టెల బూడిద (50-100 కిలో/ఎకరం) లేదా అరటి కాండం కంపోస్ట్ వేయండి")
+    
+    return {
+        "crop": {
+            "id": data.crop_id,
+            "name": crop["name"],
+            "name_te": crop["name_te"]
+        },
+        "area": {
+            "acres": data.extent_acres,
+            "hectares": round(hectares, 2)
+        },
+        "soil_status": {
+            "current_nitrogen": data.current_nitrogen,
+            "current_phosphorus": data.current_phosphorus,
+            "current_potassium": data.current_potassium,
+            "organic_carbon": data.organic_carbon
+        },
+        "crop_requirements_per_ha": {
+            "nitrogen": crop["nitrogen_required"],
+            "phosphorus": crop["phosphorus_required"],
+            "potassium": crop["potassium_required"]
+        },
+        "nutrient_deficit_per_ha": {
+            "nitrogen": round(n_deficit, 1),
+            "phosphorus": round(p_deficit, 1),
+            "potassium": round(k_deficit, 1)
+        },
+        "total_nutrient_required": {
+            "nitrogen_kg": round(total_n, 1),
+            "phosphorus_kg": round(total_p, 1),
+            "potassium_kg": round(total_k, 1)
+        },
+        "chemical_fertilizers": {
+            "urea_kg": round(urea_kg, 1),
+            "dap_kg": round(dap_kg, 1),
+            "mop_kg": round(mop_kg, 1),
+            "note": "Split application recommended: 50% basal + 25% at 30 days + 25% at 60 days",
+            "note_te": "విభజన వేయడం సిఫార్సు: 50% మొదట + 25% 30 రోజులకు + 25% 60 రోజులకు"
+        },
+        "organic_recommendations": organic_recommendations,
+        "organic_recommendations_te": organic_recommendations_te,
+        "oc_adjustment_factor": oc_factor,
+        "oc_note": "Higher organic carbon improves nutrient availability" if data.organic_carbon >= 0.75 else "Increase organic carbon for better nutrient efficiency",
+        "oc_note_te": "అధిక సేంద్రీయ కార్బన్ పోషకాల లభ్యతను మెరుగుపరుస్తుంది" if data.organic_carbon >= 0.75 else "మెరుగైన పోషక సామర్థ్యం కోసం సేంద్రీయ కార్బన్ పెంచండి"
+    }
 
 # ============= HEALTH CHECK =============
 

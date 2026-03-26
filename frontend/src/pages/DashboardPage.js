@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { 
   Sprout, Bug, HeartPulse, FlaskConical, Camera, MessageCircle, 
-  Crown, AlertCircle, ArrowRight, MapPin, Leaf
+  Crown, AlertCircle, ArrowRight, MapPin, Leaf, Beaker
 } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -110,6 +110,7 @@ export function DashboardPage() {
     { icon: HeartPulse, label: t('infections'), path: '/infections', color: 'bg-red-100 text-red-700' },
     { icon: FlaskConical, label: t('nutrients'), path: '/nutrients', color: 'bg-blue-100 text-blue-700' },
     { icon: Camera, label: t('diagnosis'), path: '/diagnosis', color: 'bg-purple-100 text-purple-700' },
+    { icon: Beaker, label: language === 'te' ? 'నేల గణన' : 'Soil Calc', path: '/soil-calculator', color: 'bg-amber-100 text-amber-700' },
     { icon: MessageCircle, label: t('consultation'), path: '/consultation', color: 'bg-teal-100 text-teal-700' },
   ];
 

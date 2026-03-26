@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
-import { Leaf, Menu, Globe, User, LogOut, LayoutDashboard, Sprout, Bug, FlaskConical, Camera, MessageCircle, HeartPulse } from 'lucide-react';
+import { Leaf, Menu, Globe, User, LogOut, LayoutDashboard, Sprout, Bug, FlaskConical, Camera, MessageCircle, HeartPulse, Beaker } from 'lucide-react';
 
 export function Header() {
   const { language, toggleLanguage, t } = useLanguage();
@@ -30,6 +30,7 @@ export function Header() {
     { path: '/infections', label: t('infections'), icon: HeartPulse },
     { path: '/nutrients', label: t('nutrients'), icon: FlaskConical },
     { path: '/diagnosis', label: t('diagnosis'), icon: Camera },
+    { path: '/soil-calculator', label: language === 'te' ? 'నేల గణన' : 'Soil Calc', icon: Beaker },
     { path: '/consultation', label: t('consultation'), icon: MessageCircle },
   ] : [];
 
