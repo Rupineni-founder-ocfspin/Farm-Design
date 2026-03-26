@@ -52,17 +52,26 @@ logger = logging.getLogger(__name__)
 class LandDetail(BaseModel):
     survey_number: str
     extent_acres: float
-    land_type: str
+    land_type: str  # wet or dry
+    soil_type: Optional[str] = None  # sandy, loamy, clay, sandy_loam, clay_loam, silt, black_cotton
+    soil_color: Optional[str] = None  # red, black, brown, yellow, grey
+    map_link: Optional[str] = None  # Google Maps or other map link
+    scanned_map_url: Optional[str] = None  # Scanned map with north direction
+    north_direction_marked: Optional[bool] = False
 
 class PreviousCrop(BaseModel):
     category: str
     crop_name: str
-    farming_method: str
+    farming_method: str  # natural, organic - NO chemical option
 
 class BankDetails(BaseModel):
     account_number: str
     ifsc_code: str
     account_holder_name: str
+    bank_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    modification_requested: Optional[bool] = False
+    modification_reason: Optional[str] = None
 
 class FarmerRegister(BaseModel):
     mobile: str
@@ -150,8 +159,93 @@ class SoilReportRequest(BaseModel):
     nitrogen: float
     phosphorus: float
     potassium: float
+    calcium: Optional[float] = None  # kg/ha
+    magnesium: Optional[float] = None  # kg/ha
+    sulfur: Optional[float] = None  # kg/ha
+    zinc: Optional[float] = None  # ppm
+    iron: Optional[float] = None  # ppm
+    manganese: Optional[float] = None  # ppm
+    copper: Optional[float] = None  # ppm
+    boron: Optional[float] = None  # ppm
+    soil_type: Optional[str] = None
+    soil_color: Optional[str] = None
     selected_crop: Optional[str] = None
     extent_acres: Optional[float] = None
+
+class SeedUpdate(BaseModel):
+    name: str
+    name_te: str
+    description: str
+    description_te: str
+    image: Optional[str] = None
+    scientific_notes: Optional[str] = None
+    scientific_notes_te: Optional[str] = None
+
+class PestUpdate(BaseModel):
+    category: str
+    category_te: str
+    name: str
+    name_te: str
+    description: str
+    description_te: str
+    solution: str
+    solution_te: str
+    image: Optional[str] = None
+    scientific_notes: Optional[str] = None
+    scientific_notes_te: Optional[str] = None
+
+class InfectionUpdate(BaseModel):
+    name: str
+    name_te: str
+    affected_crops: str
+    affected_crops_te: str
+    symptoms: str
+    symptoms_te: str
+    treatment: str
+    treatment_te: str
+    image: Optional[str] = None
+    scientific_notes: Optional[str] = None
+    scientific_notes_te: Optional[str] = None
+
+class NutrientDeficiencyUpdate(BaseModel):
+    nutrient: str
+    nutrient_te: str
+    symptoms: str
+    symptoms_te: str
+    solution: str
+    solution_te: str
+    image: Optional[str] = None
+    scientific_notes: Optional[str] = None
+    scientific_notes_te: Optional[str] = None
+
+class OrganicPracticeCreate(BaseModel):
+    crop_id: str
+    stage: str
+    practice_name: str
+    practice_name_te: str
+    ph_min: float
+    ph_max: float
+    oc_min: float
+    materials: str  # Organic materials only
+    materials_te: str
+    quantity_per_acre: str
+    quantity_per_acre_te: str
+    application_method: str
+    application_method_te: str
+    timing: str
+    timing_te: str
+    expected_benefit: str
+    expected_benefit_te: str
+    is_auto_calculated: bool = True
+    calculation_formula: Optional[str] = None
+
+class BankModificationRequest(BaseModel):
+    new_account_number: str
+    new_ifsc_code: str
+    new_account_holder_name: str
+    new_bank_name: Optional[str] = None
+    new_branch_name: Optional[str] = None
+    reason: str
 
 # ============= AUTH HELPERS =============
 
