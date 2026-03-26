@@ -1,0 +1,135 @@
+{
+  "theme": "light",
+  "archetype": "1_organic_earthy",
+  "archetype_description": "Organic & Earthy. Grounded, matte, physical. Rooted in agriculture, trust, and science. Avoids clinical tech-bro coldness.",
+  "colors": {
+    "background": {
+      "primary": "#F7F6F2",
+      "secondary": "#EAE7DE",
+      "tertiary": "#DEDBD0"
+    },
+    "surface": {
+      "card": "#FFFFFF",
+      "panel": "#F0EFEA",
+      "glass": "rgba(255, 255, 255, 0.8)"
+    },
+    "text": {
+      "primary": "#1A2E1E",
+      "secondary": "#3A4A3E",
+      "tertiary": "#6A756C",
+      "inverse": "#F7F6F2"
+    },
+    "brand": {
+      "primary": "#2D5A27",
+      "primary_hover": "#22451E",
+      "secondary": "#D2691E",
+      "secondary_hover": "#B05819",
+      "accent": "#E4A142"
+    },
+    "status": {
+      "success": "#2D5A27",
+      "warning": "#E4A142",
+      "error": "#B83A26",
+      "info": "#4A788A"
+    },
+    "border": {
+      "default": "#DEDBD0",
+      "focus": "#2D5A27"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "'Outfit', sans-serif",
+      "body": "'Manrope', sans-serif",
+      "mono": "'JetBrains Mono', monospace"
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter font-black",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-semibold",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body_lg": "text-lg leading-relaxed",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm",
+      "overline": "text-xs uppercase tracking-[0.2em] font-bold text-brand-secondary"
+    }
+  },
+  "layout_spacing": {
+    "philosophy": "Generous Spacing. Use p-8 to p-16 for structural sections. The 'Bento' grid protocol is heavily emphasized for dashboard features.",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "grids": {
+      "marketing_bento": "grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12",
+      "dashboard_control": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#2D5A27] text-white hover:bg-[#22451E] transition-all rounded-md px-6 py-3 font-semibold shadow-sm hover:shadow-md",
+      "secondary": "bg-transparent text-[#2D5A27] border border-[#2D5A27] hover:bg-[#F0EFEA] transition-all rounded-md px-6 py-3 font-semibold",
+      "accent": "bg-[#D2691E] text-white hover:bg-[#B05819] transition-all rounded-md px-6 py-3 font-semibold shadow-sm hover:shadow-md"
+    },
+    "cards": {
+      "default": "bg-white border border-[#DEDBD0] rounded-xl p-6 sm:p-8 shadow-sm hover:shadow-md transition-shadow",
+      "interactive": "bg-white border border-[#DEDBD0] rounded-xl p-6 shadow-sm hover:-translate-y-1 hover:shadow-lg transition-all cursor-pointer hover:border-[#2D5A27]/30"
+    },
+    "header": {
+      "style": "sticky top-0 z-50 backdrop-blur-xl bg-white/80 border-b border-[#DEDBD0] backdrop-saturate-150"
+    },
+    "inputs": {
+      "style": "bg-[#F7F6F2] border border-[#DEDBD0] text-[#1A2E1E] rounded-md focus:ring-2 focus:ring-[#2D5A27] focus:border-transparent placeholder:text-[#6A756C]"
+    }
+  },
+  "motion": {
+    "hover": "transition-all duration-300 ease-out",
+    "page_load": "staggered fade-up for grid items and text content",
+    "interactions": "scale-[0.98] on active press for buttons and interactive cards"
+  },
+  "icons": {
+    "library": "lucide-react",
+    "usage": "2px stroke width, rounded edges. Primary icons use #2D5A27, accent icons use #D2691E."
+  },
+  "media": {
+    "images": {
+      "hero_texture": {
+        "url": "https://static.prod-images.emergentagent.com/jobs/981afe77-8e82-414a-8fee-e00b5165fd52/images/63fa01ecbb557e2652a9e4722d94a918ef7494ce2c07ef7d86d7a6d3a1ac926f.png",
+        "alt": "Abstract organic texture background",
+        "usage": "Landing page hero background, overlaid with gradient to text contrast"
+      },
+      "spin_concept": {
+        "url": "https://static.prod-images.emergentagent.com/jobs/981afe77-8e82-414a-8fee-e00b5165fd52/images/93c62b9072aa37c23eb1932026e5e3c6d1f94ee6bd8d09fd9d5598388c76ab6e.png",
+        "alt": "Close up macro shot of healthy green crop leaves",
+        "usage": "Background for SPIN module sections or carbon credits block"
+      },
+      "farmer_field": {
+        "url": "https://images.pexels.com/photos/35894304/pexels-photo-35894304.jpeg",
+        "alt": "Female farmer working in agricultural field in India",
+        "usage": "Testimonial or 'About Rupineni Kaanthi' / expert context section"
+      },
+      "bamboo_farm": {
+        "url": "https://images.pexels.com/photos/761390/pexels-photo-761390.jpeg",
+        "alt": "Bamboo farming arch",
+        "usage": "Feature card for bamboo farming expertise"
+      },
+      "soil_hands": {
+        "url": "https://images.pexels.com/photos/36348358/pexels-photo-36348358.jpeg",
+        "alt": "Hands of various ages digging in soil",
+        "usage": "Carbon credit subscription card or sustainability focus"
+      }
+    },
+    "hero_overlay": "bg-gradient-to-r from-[#1A2E1E]/80 via-[#1A2E1E]/50 to-transparent for dark text contrast, or a subtle white/40 overlay for light theme contrast depending on image chosen."
+  },
+  "testing": {
+    "required_attributes": ["data-testid"],
+    "convention": "kebab-case, role-based (e.g., login-form-submit-button, language-toggle-button)"
+  },
+  "instructions_to_main_agent": [
+    "You are building 'OCF - SPIN' an Agriculture SaaS app for Organic Carbon Farming.",
+    "The primary audience is farmers who need scientific but accessible crop management info.",
+    "Always use the media image URLs provided in this file. NEVER use generic dummyimage or via.placeholder.",
+    "Implement language toggle (English/Telugu) in the header using a clean dropdown.",
+    "Ensure all interactive components (buttons, links, form inputs) have a 'data-testid' attribute.",
+    "Build the dashboard using pure Tailwind HTML/CSS classes rather than overly complex abstractions. Use Shadcn components for complex interactions like Modals, Dialogs, Select.",
+    "In the Marketing Page, utilize the 'Marketing Bento' layout with deep earthy padding and contrast.",
+    "Subscriptions include Razorpay. Design the pricing cards with a clear distinction between 'Group Classes (2,500)' and 'Carbon Credits (5,000)'."
+  ]
+}
