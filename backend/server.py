@@ -13,8 +13,6 @@ from datetime import datetime, timezone, timedelta
 import bcrypt
 from jose import jwt, JWTError
 import razorpay
-import base64
-from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -33,15 +31,11 @@ JWT_EXPIRATION_HOURS = 24 * 7
 razorpay_client = None
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID')
 RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET')
-# Only initialize Razorpay if we have real credentials (not demo/test keys)
 if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET and not RAZORPAY_KEY_ID.startswith('rzp_test_demo'):
     try:
         razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
     except Exception as e:
-        logger.warning(f"Razorpay initialization failed: {e}")
-
-# LLM Config
-EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
+        pass
 
 # Security
 security = HTTPBearer()
@@ -58,12 +52,12 @@ logger = logging.getLogger(__name__)
 class LandDetail(BaseModel):
     survey_number: str
     extent_acres: float
-    land_type: str  # "wet" or "dry"
+    land_type: str
 
 class PreviousCrop(BaseModel):
-    category: str  # grains, cereals, pulses, millets, oil_seeds, vegetables, fruits, flowers, other
+    category: str
     crop_name: str
-    farming_method: str  # natural, organic, chemical
+    farming_method: str
 
 class BankDetails(BaseModel):
     account_number: str
@@ -89,7 +83,7 @@ class FarmerUpdate(BaseModel):
     previous_crops: Optional[List[PreviousCrop]] = None
 
 class SubscriptionCreate(BaseModel):
-    plan_type: str  # "group_classes" or "carbon_credits"
+    plan_type: str
 
 class PaymentVerify(BaseModel):
     razorpay_order_id: str
@@ -102,8 +96,9 @@ class ConsultationRequest(BaseModel):
     issue_description: str
     preferred_language: str = "en"
 
-class DiagnosisRequest(BaseModel):
-    language: str = "en"
+class PrecautionUpdate(BaseModel):
+    precautions: str
+    precautions_te: str
 
 # ============= AUTH HELPERS =============
 
@@ -148,6 +143,7 @@ async def register_farmer(data: FarmerRegister):
         "previous_crops": [pc.model_dump() for pc in data.previous_crops],
         "subscription": None,
         "carbon_credits_enrolled": False,
+        "is_admin": data.mobile == "9999999999",  # Admin mobile
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.farmers.insert_one(farmer_doc)
@@ -197,7 +193,7 @@ SUBSCRIPTION_PLANS = {
     "group_classes": {
         "name": "Group Classes",
         "name_te": "గ్రూప్ క్లాసులు",
-        "price": 250000,  # ₹2,500 in paise
+        "price": 250000,
         "duration_days": 365,
         "features": ["Crop practice sheet", "Group training sessions", "SPIN knowledge access"],
         "features_te": ["పంట అభ్యాస పత్రం", "గ్రూప్ శిక్షణ సెషన్లు", "SPIN జ్ఞానం యాక్సెస్"]
@@ -205,8 +201,8 @@ SUBSCRIPTION_PLANS = {
     "carbon_credits": {
         "name": "Carbon Credits Climate Program",
         "name_te": "కార్బన్ క్రెడిట్స్ క్లైమేట్ ప్రోగ్రామ్",
-        "price": 500000,  # ₹5,000 in paise (one-time)
-        "duration_days": None,  # One-time, no expiry
+        "price": 500000,
+        "duration_days": None,
         "features": ["Multiple evaluation stages", "Carbon credits certification", "Premium support"],
         "features_te": ["బహుళ మూల్యాంకన దశలు", "కార్బన్ క్రెడిట్స్ సర్టిఫికేషన్", "ప్రీమియం సపోర్ట్"]
     }
@@ -224,7 +220,6 @@ async def create_subscription_order(data: SubscriptionCreate, farmer: dict = Dep
     plan = SUBSCRIPTION_PLANS[data.plan_type]
     
     if not razorpay_client:
-        # Demo mode - create mock order
         order_id = f"order_demo_{uuid.uuid4().hex[:16]}"
         order_doc = {
             "id": order_id,
@@ -238,7 +233,6 @@ async def create_subscription_order(data: SubscriptionCreate, farmer: dict = Dep
         await db.orders.insert_one(order_doc)
         return {"order_id": order_id, "amount": plan["price"], "currency": "INR", "key_id": RAZORPAY_KEY_ID or "demo"}
     
-    # Create Razorpay order
     order_data = {
         "amount": plan["price"],
         "currency": "INR",
@@ -265,12 +259,9 @@ async def verify_payment(data: PaymentVerify, farmer: dict = Depends(get_current
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     
-    # For demo mode, skip verification
     if not razorpay_client or data.razorpay_order_id.startswith("order_demo_"):
-        # Demo verification - auto approve
         pass
     else:
-        # Verify signature
         try:
             razorpay_client.utility.verify_payment_signature({
                 "razorpay_order_id": data.razorpay_order_id,
@@ -280,13 +271,11 @@ async def verify_payment(data: PaymentVerify, farmer: dict = Depends(get_current
         except Exception:
             raise HTTPException(status_code=400, detail="Payment verification failed")
     
-    # Update order status
     await db.orders.update_one(
         {"id": data.razorpay_order_id},
         {"$set": {"status": "paid", "payment_id": data.razorpay_payment_id}}
     )
     
-    # Update farmer subscription
     plan_type = order["plan_type"]
     plan = SUBSCRIPTION_PLANS[plan_type]
     
@@ -296,7 +285,7 @@ async def verify_payment(data: PaymentVerify, farmer: dict = Depends(get_current
             {"mobile": farmer["mobile"]},
             {"$set": {"subscription": {"plan": plan_type, "expires_at": expiry.isoformat(), "active": True}}}
         )
-    else:  # carbon_credits - one-time
+    else:
         await db.farmers.update_one(
             {"mobile": farmer["mobile"]},
             {"$set": {"carbon_credits_enrolled": True}}
@@ -360,73 +349,375 @@ async def get_infections():
 async def get_nutrients():
     return NUTRIENTS_DATA
 
-# ============= AI DIAGNOSIS ROUTES =============
+# ============= CROP ISSUES DATABASE =============
 
-@api_router.post("/diagnosis/analyze")
-async def analyze_crop_image(file: UploadFile = File(...), language: str = "en", farmer: dict = Depends(get_current_farmer)):
-    if not EMERGENT_LLM_KEY:
-        raise HTTPException(status_code=500, detail="AI service not configured")
-    
-    # Check subscription
-    if not farmer.get("subscription") and not farmer.get("carbon_credits_enrolled"):
-        raise HTTPException(status_code=403, detail="Active subscription required for diagnosis")
-    
-    # Read and encode image
-    content = await file.read()
-    base64_image = base64.b64encode(content).decode('utf-8')
-    
-    # Determine language for response
-    lang_instruction = "Respond in Telugu language." if language == "te" else "Respond in English."
-    
-    system_prompt = f"""You are an expert agricultural scientist specializing in crop diseases, pests, and nutrient deficiencies. 
-Analyze the uploaded crop image and provide:
-1. Identified Problem: What disease, pest, or deficiency is visible
-2. Severity: Low/Medium/High
-3. Affected Crop: If identifiable
-4. Symptoms Observed: List visible symptoms
-5. Recommended Treatment: Natural/organic solutions first, then chemical if necessary
-6. Prevention Tips: How to prevent this in future
+# Comprehensive crop issues by stage - Admin can update precautions
+CROP_STAGES = ["seed_treatment", "nursery", "transplanting", "vegetative", "flowering", "fruiting", "harvesting"]
+CROP_STAGES_TE = ["విత్తన శుద్ధి", "నర్సరీ", "నాటడం", "వృద్ధి దశ", "పూత దశ", "కాయ దశ", "కోత దశ"]
 
-{lang_instruction}
-Format your response clearly with these headings."""
+# Default crop issues data - stored in MongoDB for admin editing
+DEFAULT_CROP_ISSUES = [
+    # Rice
+    {
+        "id": "rice",
+        "crop_name": "Rice",
+        "crop_name_te": "వరి",
+        "category": "cereals",
+        "stages": [
+            {
+                "stage": "seed_treatment",
+                "stage_te": "విత్తన శుద్ధి",
+                "issues": [
+                    {"issue": "Seed-borne diseases", "issue_te": "విత్తన వ్యాధులు", "symptoms": "Poor germination, seedling rot", "symptoms_te": "మొలకెత్తకపోవడం, మొలక కుళ్ళు"},
+                    {"issue": "Fungal infection risk", "issue_te": "శిలీంద్ర సంక్రమణ ప్రమాదం", "symptoms": "Discolored seeds", "symptoms_te": "రంగు మారిన విత్తనాలు"}
+                ],
+                "precautions": "Treat seeds with Carbendazim 2g/kg or Trichoderma 4g/kg. Use certified seeds only.",
+                "precautions_te": "విత్తనాలను కార్బెండజిమ్ 2గ్రా/కిలో లేదా ట్రైకోడెర్మా 4గ్రా/కిలోతో శుద్ధి చేయండి. సర్టిఫైడ్ విత్తనాలు మాత్రమే వాడండి."
+            },
+            {
+                "stage": "nursery",
+                "stage_te": "నర్సరీ",
+                "issues": [
+                    {"issue": "Damping off", "issue_te": "డంపింగ్ ఆఫ్", "symptoms": "Seedlings fall over, stem rot at base", "symptoms_te": "మొలకలు పడిపోవడం, కాండం అడుగున కుళ్ళు"},
+                    {"issue": "Brown spot", "issue_te": "గోధుమ మచ్చ", "symptoms": "Brown oval spots on leaves", "symptoms_te": "ఆకులపై గోధుమ అండాకార మచ్చలు"}
+                ],
+                "precautions": "Maintain proper drainage. Apply Pseudomonas 10g/L as drench. Avoid overcrowding.",
+                "precautions_te": "సరైన నీటి పారుదల నిర్వహించండి. సూడోమోనాస్ 10గ్రా/లీ డ్రెంచ్ వేయండి. రద్దీ నివారించండి."
+            },
+            {
+                "stage": "vegetative",
+                "stage_te": "వృద్ధి దశ",
+                "issues": [
+                    {"issue": "Stem borer", "issue_te": "కాండం తొలిచే పురుగు", "symptoms": "Dead hearts, holes in stems", "symptoms_te": "చచ్చిన మొగ్గలు, కాండంలో రంధ్రాలు"},
+                    {"issue": "Leaf folder", "issue_te": "ఆకు ముడిచే పురుగు", "symptoms": "Rolled leaves with larvae inside", "symptoms_te": "లార్వాలతో ముడిచిన ఆకులు"},
+                    {"issue": "BPH (Brown Plant Hopper)", "issue_te": "గోధుమ మొక్క దూకుడు", "symptoms": "Hopper burn, yellowing", "symptoms_te": "హాపర్ బర్న్, పసుపు"}
+                ],
+                "precautions": "Install pheromone traps. Release Trichogramma cards 5/acre. Spray neem oil 5ml/L. Maintain field bunds clean.",
+                "precautions_te": "ఫెరోమోన్ ట్రాప్‌లు పెట్టండి. ట్రైకోగ్రామా కార్డులు 5/ఎకరం విడుదల చేయండి. వేప నూనె 5ml/L స్ప్రే చేయండి. పొలం గట్లు శుభ్రంగా ఉంచండి."
+            },
+            {
+                "stage": "flowering",
+                "stage_te": "పూత దశ",
+                "issues": [
+                    {"issue": "Blast disease", "issue_te": "బ్లాస్ట్ వ్యాధి", "symptoms": "Diamond shaped lesions, neck rot", "symptoms_te": "వజ్రాకార గాయాలు, మెడ కుళ్ళు"},
+                    {"issue": "Sheath blight", "issue_te": "షీత్ బ్లైట్", "symptoms": "Oval lesions on sheath", "symptoms_te": "షీత్ పై అండాకార గాయాలు"}
+                ],
+                "precautions": "Spray Tricyclazole 0.6g/L for blast. Apply Hexaconazole 2ml/L for sheath blight. Avoid excess nitrogen.",
+                "precautions_te": "బ్లాస్ట్ కోసం ట్రైసైక్లజోల్ 0.6గ్రా/L స్ప్రే చేయండి. షీత్ బ్లైట్ కోసం హెక్సాకోనజోల్ 2ml/L వేయండి. అధిక నత్రజని నివారించండి."
+            },
+            {
+                "stage": "fruiting",
+                "stage_te": "కాయ దశ",
+                "issues": [
+                    {"issue": "False smut", "issue_te": "తప్పుడు మసి", "symptoms": "Green/yellow spore balls on grains", "symptoms_te": "గింజలపై ఆకుపచ్చ/పసుపు బీజ బంతులు"},
+                    {"issue": "Grain discoloration", "issue_te": "గింజ రంగు మారడం", "symptoms": "Discolored grains", "symptoms_te": "రంగు మారిన గింజలు"}
+                ],
+                "precautions": "Spray Propiconazole 1ml/L. Ensure proper water management. Harvest at right moisture content.",
+                "precautions_te": "ప్రోపికోనజోల్ 1ml/L స్ప్రే చేయండి. సరైన నీటి నిర్వహణ చేయండి. సరైన తేమలో కోయండి."
+            }
+        ]
+    },
+    # Chilli
+    {
+        "id": "chilli",
+        "crop_name": "Chilli",
+        "crop_name_te": "మిరప",
+        "category": "vegetables",
+        "stages": [
+            {
+                "stage": "seed_treatment",
+                "stage_te": "విత్తన శుద్ధి",
+                "issues": [
+                    {"issue": "Anthracnose", "issue_te": "ఆంథ్రాక్నోస్", "symptoms": "Seed-borne infection", "symptoms_te": "విత్తన వ్యాధి"},
+                    {"issue": "Bacterial wilt", "issue_te": "బాక్టీరియల్ విల్ట్", "symptoms": "Sudden wilting", "symptoms_te": "అకస్మాత్తుగా వాడిపోవడం"}
+                ],
+                "precautions": "Treat seeds with Trichoderma viride 4g/kg + Pseudomonas 10g/kg. Hot water treatment at 52°C for 30 min.",
+                "precautions_te": "విత్తనాలను ట్రైకోడెర్మా విరిడే 4గ్రా/కిలో + సూడోమోనాస్ 10గ్రా/కిలోతో శుద్ధి చేయండి. 52°C వేడి నీటిలో 30 నిమిషాలు ముంచండి."
+            },
+            {
+                "stage": "nursery",
+                "stage_te": "నర్సరీ",
+                "issues": [
+                    {"issue": "Damping off", "issue_te": "డంపింగ్ ఆఫ్", "symptoms": "Seedling collapse", "symptoms_te": "మొలకలు పడిపోవడం"},
+                    {"issue": "Leaf curl", "issue_te": "ఆకు ముడత", "symptoms": "Curled leaves, stunted growth", "symptoms_te": "ముడిచిన ఆకులు, ఎదుగుదల ఆగడం"}
+                ],
+                "precautions": "Use raised nursery beds. Drench with Copper oxychloride 3g/L. Install yellow sticky traps for whitefly.",
+                "precautions_te": "ఎత్తైన నర్సరీ మడులు వాడండి. కాపర్ ఆక్సీక్లోరైడ్ 3గ్రా/L డ్రెంచ్ చేయండి. వైట్‌ఫ్లై కోసం పసుపు స్టిక్కీ ట్రాప్‌లు పెట్టండి."
+            },
+            {
+                "stage": "vegetative",
+                "stage_te": "వృద్ధి దశ",
+                "issues": [
+                    {"issue": "Thrips", "issue_te": "త్రిప్స్", "symptoms": "Silvery patches, leaf curling", "symptoms_te": "వెండి మచ్చలు, ఆకు ముడత"},
+                    {"issue": "Mites", "issue_te": "మైట్స్", "symptoms": "Downward leaf curl, bronzing", "symptoms_te": "ఆకులు క్రిందికి ముడుచుకోవడం, కంచు రంగు"},
+                    {"issue": "Aphids", "issue_te": "పేనులు", "symptoms": "Honeydew, sooty mold", "symptoms_te": "తేనె రసం, నల్ల బూజు"}
+                ],
+                "precautions": "Spray Fipronil 2ml/L for thrips. Apply Abamectin 0.5ml/L for mites. Use neem oil 5ml/L weekly.",
+                "precautions_te": "త్రిప్స్ కోసం ఫిప్రోనిల్ 2ml/L స్ప్రే చేయండి. మైట్స్ కోసం అబామెక్టిన్ 0.5ml/L వేయండి. వారానికి వేప నూనె 5ml/L వాడండి."
+            },
+            {
+                "stage": "flowering",
+                "stage_te": "పూత దశ",
+                "issues": [
+                    {"issue": "Flower drop", "issue_te": "పూలు రాలడం", "symptoms": "Excessive flower shedding", "symptoms_te": "అధికంగా పూలు రాలడం"},
+                    {"issue": "Fruit borer", "issue_te": "కాయ తొలిచే పురుగు", "symptoms": "Holes in fruits", "symptoms_te": "కాయలలో రంధ్రాలు"}
+                ],
+                "precautions": "Spray NAA 20ppm to prevent flower drop. Install pheromone traps for fruit borer. Spray Spinosad 0.3ml/L.",
+                "precautions_te": "పూలు రాలకుండా NAA 20ppm స్ప్రే చేయండి. కాయ తొలిచే పురుగు కోసం ఫెరోమోన్ ట్రాప్‌లు పెట్టండి. స్పినోసాడ్ 0.3ml/L స్ప్రే చేయండి."
+            },
+            {
+                "stage": "fruiting",
+                "stage_te": "కాయ దశ",
+                "issues": [
+                    {"issue": "Anthracnose (Die back)", "issue_te": "ఆంథ్రాక్నోస్ (డై బ్యాక్)", "symptoms": "Sunken spots on fruits, branch drying", "symptoms_te": "కాయలపై గుంతలు, కొమ్మలు ఎండిపోవడం"},
+                    {"issue": "Powdery mildew", "issue_te": "బూడిద తెగులు", "symptoms": "White powder on leaves", "symptoms_te": "ఆకులపై తెల్ల పొడి"}
+                ],
+                "precautions": "Spray Mancozeb 2.5g/L + Carbendazim 1g/L for anthracnose. Apply Sulphur 2g/L for powdery mildew. Remove infected parts.",
+                "precautions_te": "ఆంథ్రాక్నోస్ కోసం మాంకోజెబ్ 2.5గ్రా/L + కార్బెండజిమ్ 1గ్రా/L స్ప్రే చేయండి. బూడిద తెగులు కోసం సల్ఫర్ 2గ్రా/L వేయండి. సోకిన భాగాలు తీసేయండి."
+            }
+        ]
+    },
+    # Tomato
+    {
+        "id": "tomato",
+        "crop_name": "Tomato",
+        "crop_name_te": "టమాటా",
+        "category": "vegetables",
+        "stages": [
+            {
+                "stage": "seed_treatment",
+                "stage_te": "విత్తన శుద్ధి",
+                "issues": [
+                    {"issue": "Early blight", "issue_te": "ముందస్తు బ్లైట్", "symptoms": "Seed-borne fungus", "symptoms_te": "విత్తన శిలీంద్రం"}
+                ],
+                "precautions": "Treat with Thiram 3g/kg. Use disease-free certified seeds.",
+                "precautions_te": "థైరమ్ 3గ్రా/కిలోతో శుద్ధి చేయండి. వ్యాధి రహిత సర్టిఫైడ్ విత్తనాలు వాడండి."
+            },
+            {
+                "stage": "nursery",
+                "stage_te": "నర్సరీ",
+                "issues": [
+                    {"issue": "Damping off", "issue_te": "డంపింగ్ ఆఫ్", "symptoms": "Seedling death", "symptoms_te": "మొలకలు చనిపోవడం"},
+                    {"issue": "Leaf curl virus", "issue_te": "ఆకు ముడత వైరస్", "symptoms": "Upward curling, yellowing", "symptoms_te": "పైకి ముడుచుకోవడం, పసుపు"}
+                ],
+                "precautions": "Use protrays with sterile media. Install 40 mesh net. Spray Imidacloprid 0.3ml/L for vector control.",
+                "precautions_te": "స్టెరైల్ మీడియాతో ప్రోట్రేలు వాడండి. 40 మెష్ నెట్ పెట్టండి. వెక్టర్ నియంత్రణకు ఇమిడాక్లోప్రిడ్ 0.3ml/L స్ప్రే చేయండి."
+            },
+            {
+                "stage": "vegetative",
+                "stage_te": "వృద్ధి దశ",
+                "issues": [
+                    {"issue": "Early blight", "issue_te": "ముందస్తు బ్లైట్", "symptoms": "Concentric rings on leaves", "symptoms_te": "ఆకులపై వలయాలు"},
+                    {"issue": "Bacterial wilt", "issue_te": "బాక్టీరియల్ విల్ట్", "symptoms": "Sudden wilting", "symptoms_te": "అకస్మాత్తుగా వాడిపోవడం"},
+                    {"issue": "Whitefly", "issue_te": "తెల్ల దోమ", "symptoms": "Yellowing, virus transmission", "symptoms_te": "పసుపు, వైరస్ వ్యాప్తి"}
+                ],
+                "precautions": "Spray Mancozeb 2.5g/L for blight. Apply Streptocycline 0.5g/L for bacterial issues. Use yellow sticky traps.",
+                "precautions_te": "బ్లైట్ కోసం మాంకోజెబ్ 2.5గ్రా/L స్ప్రే చేయండి. బాక్టీరియా సమస్యలకు స్ట్రెప్టోసైక్లిన్ 0.5గ్రా/L వేయండి. పసుపు స్టిక్కీ ట్రాప్‌లు వాడండి."
+            },
+            {
+                "stage": "flowering",
+                "stage_te": "పూత దశ",
+                "issues": [
+                    {"issue": "Fruit borer", "issue_te": "కాయ తొలిచే పురుగు", "symptoms": "Holes in developing fruits", "symptoms_te": "పెరుగుతున్న కాయలలో రంధ్రాలు"},
+                    {"issue": "Blossom end rot", "issue_te": "పువ్వు చివర కుళ్ళు", "symptoms": "Black sunken area at blossom end", "symptoms_te": "పువ్వు చివర నల్ల గుంత"}
+                ],
+                "precautions": "Install pheromone traps 5/acre. Spray Spinosad 0.3ml/L. Apply Calcium chloride 0.5% for blossom end rot.",
+                "precautions_te": "ఫెరోమోన్ ట్రాప్‌లు 5/ఎకరం పెట్టండి. స్పినోసాడ్ 0.3ml/L స్ప్రే చేయండి. పువ్వు చివర కుళ్ళు కోసం కాల్షియం క్లోరైడ్ 0.5% వేయండి."
+            },
+            {
+                "stage": "fruiting",
+                "stage_te": "కాయ దశ",
+                "issues": [
+                    {"issue": "Late blight", "issue_te": "ఆలస్య బ్లైట్", "symptoms": "Water-soaked lesions, white mold", "symptoms_te": "నీటి గాయాలు, తెల్ల బూజు"},
+                    {"issue": "Fruit cracking", "issue_te": "కాయ పగలడం", "symptoms": "Cracks on fruits", "symptoms_te": "కాయలపై పగుళ్లు"}
+                ],
+                "precautions": "Spray Metalaxyl + Mancozeb 2.5g/L for late blight. Maintain uniform irrigation to prevent cracking.",
+                "precautions_te": "ఆలస్య బ్లైట్ కోసం మెటాలాక్సిల్ + మాంకోజెబ్ 2.5గ్రా/L స్ప్రే చేయండి. పగలకుండా ఏకరీతి నీటిపారుదల ఉంచండి."
+            }
+        ]
+    },
+    # Cotton
+    {
+        "id": "cotton",
+        "crop_name": "Cotton",
+        "crop_name_te": "పత్తి",
+        "category": "other",
+        "stages": [
+            {
+                "stage": "seed_treatment",
+                "stage_te": "విత్తన శుద్ధి",
+                "issues": [
+                    {"issue": "Seedling diseases", "issue_te": "మొలక వ్యాధులు", "symptoms": "Poor germination", "symptoms_te": "మొలకెత్తకపోవడం"}
+                ],
+                "precautions": "Treat with Imidacloprid 5ml/kg + Thiram 3g/kg. Use Bt cotton seeds from authorized dealers.",
+                "precautions_te": "ఇమిడాక్లోప్రిడ్ 5ml/కిలో + థైరమ్ 3గ్రా/కిలోతో శుద్ధి చేయండి. అధీకృత డీలర్ల నుండి Bt పత్తి విత్తనాలు వాడండి."
+            },
+            {
+                "stage": "vegetative",
+                "stage_te": "వృద్ధి దశ",
+                "issues": [
+                    {"issue": "Jassids", "issue_te": "జాసిడ్స్", "symptoms": "Leaf yellowing from margins", "symptoms_te": "ఆకుల అంచుల నుండి పసుపు"},
+                    {"issue": "Aphids", "issue_te": "పేనులు", "symptoms": "Honeydew, sooty mold", "symptoms_te": "తేనె రసం, నల్ల బూజు"},
+                    {"issue": "Whitefly", "issue_te": "తెల్ల దోమ", "symptoms": "Sticky leaves, leaf curl virus", "symptoms_te": "జిగురు ఆకులు, ఆకు ముడత వైరస్"}
+                ],
+                "precautions": "Spray Flonicamid 0.3g/L for sucking pests. Install yellow sticky traps. Apply neem oil 5ml/L.",
+                "precautions_te": "పీల్చే పురుగులకు ఫ్లోనికామైడ్ 0.3గ్రా/L స్ప్రే చేయండి. పసుపు స్టిక్కీ ట్రాప్‌లు పెట్టండి. వేప నూనె 5ml/L వేయండి."
+            },
+            {
+                "stage": "flowering",
+                "stage_te": "పూత దశ",
+                "issues": [
+                    {"issue": "Pink bollworm", "issue_te": "గులాబీ బోల్‌వార్మ్", "symptoms": "Rosette flowers, damaged bolls", "symptoms_te": "రోజెట్ పూలు, దెబ్బతిన్న బాల్స్"},
+                    {"issue": "American bollworm", "issue_te": "అమెరికన్ బోల్‌వార్మ్", "symptoms": "Holes in bolls", "symptoms_te": "బాల్స్‌లో రంధ్రాలు"}
+                ],
+                "precautions": "Install pheromone traps 5/acre at flowering. Release Trichogramma 1.5 lakh/acre. Spray Quinalphos 2ml/L if needed.",
+                "precautions_te": "పూతలో ఫెరోమోన్ ట్రాప్‌లు 5/ఎకరం పెట్టండి. ట్రైకోగ్రామా 1.5 లక్షలు/ఎకరం విడుదల చేయండి. అవసరమైతే క్వినాల్ఫాస్ 2ml/L స్ప్రే చేయండి."
+            },
+            {
+                "stage": "fruiting",
+                "stage_te": "కాయ దశ",
+                "issues": [
+                    {"issue": "Boll rot", "issue_te": "బాల్ కుళ్ళు", "symptoms": "Rotting bolls", "symptoms_te": "కుళ్ళిన బాల్స్"},
+                    {"issue": "Mealy bug", "issue_te": "మీలీ బగ్", "symptoms": "White cottony masses", "symptoms_te": "తెల్ల దూది గుట్టలు"}
+                ],
+                "precautions": "Spray Copper oxychloride 3g/L for boll rot. Apply Profenophos 2ml/L for mealy bug. Maintain field hygiene.",
+                "precautions_te": "బాల్ కుళ్ళు కోసం కాపర్ ఆక్సీక్లోరైడ్ 3గ్రా/L స్ప్రే చేయండి. మీలీ బగ్ కోసం ప్రొఫెనోఫాస్ 2ml/L వేయండి. పొలం పరిశుభ్రత పాటించండి."
+            }
+        ]
+    },
+    # Groundnut
+    {
+        "id": "groundnut",
+        "crop_name": "Groundnut",
+        "crop_name_te": "వేరుశెనగ",
+        "category": "oil_seeds",
+        "stages": [
+            {
+                "stage": "seed_treatment",
+                "stage_te": "విత్తన శుద్ధి",
+                "issues": [
+                    {"issue": "Collar rot", "issue_te": "కాలర్ కుళ్ళు", "symptoms": "Rotting at collar region", "symptoms_te": "కాలర్ ప్రాంతంలో కుళ్ళు"},
+                    {"issue": "Aflatoxin risk", "issue_te": "అఫ్లాటాక్సిన్ ప్రమాదం", "symptoms": "Seed contamination", "symptoms_te": "విత్తన కలుషితం"}
+                ],
+                "precautions": "Treat with Trichoderma 4g/kg + Carbendazim 2g/kg. Use fresh seeds with >70% germination.",
+                "precautions_te": "ట్రైకోడెర్మా 4గ్రా/కిలో + కార్బెండజిమ్ 2గ్రా/కిలోతో శుద్ధి చేయండి. 70% పైన మొలకెత్తే తాజా విత్తనాలు వాడండి."
+            },
+            {
+                "stage": "vegetative",
+                "stage_te": "వృద్ధి దశ",
+                "issues": [
+                    {"issue": "Tikka disease", "issue_te": "టిక్కా వ్యాధి", "symptoms": "Circular spots on leaves", "symptoms_te": "ఆకులపై వృత్తాకార మచ్చలు"},
+                    {"issue": "Leaf miner", "issue_te": "ఆకు తొలిచే పురుగు", "symptoms": "Serpentine mines on leaves", "symptoms_te": "ఆకులపై పాము వంటి గుర్తులు"}
+                ],
+                "precautions": "Spray Mancozeb 2.5g/L for tikka. Apply Triazophos 2ml/L for leaf miner. Maintain proper spacing.",
+                "precautions_te": "టిక్కా కోసం మాంకోజెబ్ 2.5గ్రా/L స్ప్రే చేయండి. ఆకు తొలిచే పురుగుకు ట్రయాజోఫాస్ 2ml/L వేయండి. సరైన దూరం పాటించండి."
+            },
+            {
+                "stage": "flowering",
+                "stage_te": "పూత దశ",
+                "issues": [
+                    {"issue": "Thrips", "issue_te": "త్రిప్స్", "symptoms": "Silvery patches, reduced flowering", "symptoms_te": "వెండి మచ్చలు, తక్కువ పూత"},
+                    {"issue": "Red hairy caterpillar", "issue_te": "ఎర్ర వెంట్రుక గొంగళి", "symptoms": "Defoliation", "symptoms_te": "ఆకులు తినేయడం"}
+                ],
+                "precautions": "Spray Fipronil 2ml/L for thrips. Hand-pick caterpillars. Use light traps at night.",
+                "precautions_te": "త్రిప్స్ కోసం ఫిప్రోనిల్ 2ml/L స్ప్రే చేయండి. గొంగళి పురుగులను చేతితో ఏరేయండి. రాత్రి లైట్ ట్రాప్‌లు వాడండి."
+            },
+            {
+                "stage": "fruiting",
+                "stage_te": "కాయ దశ",
+                "issues": [
+                    {"issue": "Pod rot", "issue_te": "పాడ్ కుళ్ళు", "symptoms": "Rotting pods underground", "symptoms_te": "నేలలో కాయలు కుళ్ళడం"},
+                    {"issue": "White grub", "issue_te": "తెల్ల పురుగు", "symptoms": "Damaged roots and pods", "symptoms_te": "దెబ్బతిన్న వేర్లు, కాయలు"}
+                ],
+                "precautions": "Apply gypsum 200kg/acre at pegging. Use Chlorpyriphos 2ml/L soil drench for white grub. Ensure proper drainage.",
+                "precautions_te": "పెగ్గింగ్ సమయంలో జిప్సం 200కిలో/ఎకరం వేయండి. తెల్ల పురుగుకు క్లోర్పైరిఫాస్ 2ml/L నేల డ్రెంచ్ చేయండి. సరైన నీటి పారుదల ఉంచండి."
+            }
+        ]
+    }
+]
 
-    try:
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"diagnosis_{farmer['mobile']}_{uuid.uuid4().hex[:8]}",
-            system_message=system_prompt
-        ).with_model("openai", "gpt-4o")
-        
-        image_content = ImageContent(image_base64=base64_image)
-        user_message = UserMessage(
-            text="Please analyze this crop image and identify any diseases, pests, or nutrient deficiencies.",
-            image_contents=[image_content]
-        )
-        
-        response = await chat.send_message(user_message)
-        
-        # Save diagnosis to database
-        diagnosis_doc = {
-            "id": str(uuid.uuid4()),
-            "farmer_mobile": farmer["mobile"],
-            "diagnosis": response,
-            "language": language,
-            "created_at": datetime.now(timezone.utc).isoformat()
-        }
-        await db.diagnoses.insert_one(diagnosis_doc)
-        
-        return {"diagnosis": response, "id": diagnosis_doc["id"]}
-    except Exception as e:
-        logger.error(f"Diagnosis error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+@api_router.get("/crop-issues")
+async def get_all_crop_issues():
+    """Get all crops with their issues - for dropdown selection"""
+    crops = await db.crop_issues.find({}, {"_id": 0}).to_list(100)
+    if not crops:
+        # Initialize with default data
+        await db.crop_issues.insert_many(DEFAULT_CROP_ISSUES)
+        crops = DEFAULT_CROP_ISSUES
+    return crops
 
-@api_router.get("/diagnosis/history")
-async def get_diagnosis_history(farmer: dict = Depends(get_current_farmer)):
-    diagnoses = await db.diagnoses.find(
-        {"farmer_mobile": farmer["mobile"]},
-        {"_id": 0}
-    ).sort("created_at", -1).to_list(50)
-    return diagnoses
+@api_router.get("/crop-issues/{crop_id}")
+async def get_crop_issues(crop_id: str):
+    """Get issues for a specific crop"""
+    crop = await db.crop_issues.find_one({"id": crop_id}, {"_id": 0})
+    if not crop:
+        # Try to find in default data
+        for c in DEFAULT_CROP_ISSUES:
+            if c["id"] == crop_id:
+                await db.crop_issues.insert_one(c)
+                return c
+        raise HTTPException(status_code=404, detail="Crop not found")
+    return crop
+
+@api_router.get("/crop-issues/{crop_id}/stage/{stage}")
+async def get_crop_stage_issues(crop_id: str, stage: str):
+    """Get issues for a specific crop stage"""
+    crop = await db.crop_issues.find_one({"id": crop_id}, {"_id": 0})
+    if not crop:
+        for c in DEFAULT_CROP_ISSUES:
+            if c["id"] == crop_id:
+                crop = c
+                break
+    if not crop:
+        raise HTTPException(status_code=404, detail="Crop not found")
+    
+    for s in crop.get("stages", []):
+        if s["stage"] == stage:
+            return s
+    raise HTTPException(status_code=404, detail="Stage not found")
+
+@api_router.put("/crop-issues/{crop_id}/stage/{stage}/precautions")
+async def update_precautions(crop_id: str, stage: str, data: PrecautionUpdate, farmer: dict = Depends(get_current_farmer)):
+    """Update precautions for a crop stage - Admin only"""
+    if not farmer.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    result = await db.crop_issues.update_one(
+        {"id": crop_id, "stages.stage": stage},
+        {"$set": {
+            "stages.$.precautions": data.precautions,
+            "stages.$.precautions_te": data.precautions_te
+        }}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Crop or stage not found")
+    
+    return {"status": "success", "message": "Precautions updated"}
+
+@api_router.get("/crop-categories")
+async def get_crop_categories():
+    """Get all crop categories"""
+    return {
+        "categories": [
+            {"value": "cereals", "label": "Cereals", "label_te": "తృణధాన్యాలు"},
+            {"value": "pulses", "label": "Pulses", "label_te": "పప్పులు"},
+            {"value": "oil_seeds", "label": "Oil Seeds", "label_te": "నూనె గింజలు"},
+            {"value": "vegetables", "label": "Vegetables", "label_te": "కూరగాయలు"},
+            {"value": "fruits", "label": "Fruits", "label_te": "పండ్లు"},
+            {"value": "flowers", "label": "Flower Crops", "label_te": "పూల పంటలు"},
+            {"value": "other", "label": "Other", "label_te": "ఇతరాలు"}
+        ],
+        "stages": [
+            {"value": "seed_treatment", "label": "Seed Treatment", "label_te": "విత్తన శుద్ధి"},
+            {"value": "nursery", "label": "Nursery", "label_te": "నర్సరీ"},
+            {"value": "transplanting", "label": "Transplanting", "label_te": "నాటడం"},
+            {"value": "vegetative", "label": "Vegetative Stage", "label_te": "వృద్ధి దశ"},
+            {"value": "flowering", "label": "Flowering Stage", "label_te": "పూత దశ"},
+            {"value": "fruiting", "label": "Fruiting Stage", "label_te": "కాయ దశ"},
+            {"value": "harvesting", "label": "Harvesting", "label_te": "కోత దశ"}
+        ]
+    }
 
 # ============= CONSULTATION ROUTES =============
 
@@ -461,7 +752,7 @@ async def get_consultation_requests(farmer: dict = Depends(get_current_farmer)):
 
 @api_router.get("/")
 async def root():
-    return {"message": "OCF-SPIN API Running", "version": "1.0.0"}
+    return {"message": "OCF-SPIN API Running", "version": "1.1.0"}
 
 @api_router.get("/health")
 async def health_check():

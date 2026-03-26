@@ -1,290 +1,337 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { Textarea } from '../components/ui/textarea';
+import { Label } from '../components/ui/label';
 import axios from 'axios';
-import { Camera, Upload, Loader2, AlertCircle, History, Leaf } from 'lucide-react';
+import { Loader2, Leaf, AlertTriangle, Shield, ChevronRight, Edit2, Save, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 export function DiagnosisPage() {
   const { t, language } = useLanguage();
-  const { token, hasActiveSubscription } = useAuth();
-  const fileInputRef = useRef(null);
+  const { user, token } = useAuth();
   
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [diagnosis, setDiagnosis] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [crops, setCrops] = useState([]);
+  const [categories, setCategories] = useState(null);
+  const [selectedCrop, setSelectedCrop] = useState(null);
+  const [selectedStage, setSelectedStage] = useState(null);
+  const [stageData, setStageData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState(false);
+  
+  // Admin editing
+  const [editing, setEditing] = useState(false);
+  const [editPrecautions, setEditPrecautions] = useState('');
+  const [editPrecautionsTe, setEditPrecautionsTe] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (hasActiveSubscription()) {
-      fetchHistory();
-    } else {
-      setLoadingHistory(false);
-    }
+    fetchCrops();
+    fetchCategories();
   }, []);
 
-  const fetchHistory = async () => {
+  const fetchCrops = async () => {
     try {
-      const response = await axios.get(`${API}/diagnosis/history`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setHistory(response.data);
+      const response = await axios.get(`${API}/crop-issues`);
+      setCrops(response.data);
     } catch (error) {
-      console.error('Failed to fetch history:', error);
+      console.error('Failed to fetch crops:', error);
     } finally {
-      setLoadingHistory(false);
+      setLoading(false);
     }
   };
 
-  const handleFileSelect = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        toast.error(language === 'te' ? 'దయచేసి చిత్రాన్ని ఎంచుకోండి' : 'Please select an image file');
-        return;
-      }
-      setSelectedImage(file);
-      setImagePreview(URL.createObjectURL(file));
-      setDiagnosis(null);
-    }
-  };
-
-  const handleAnalyze = async () => {
-    if (!selectedImage) {
-      toast.error(language === 'te' ? 'దయచేసి చిత్రాన్ని అప్‌లోడ్ చేయండి' : 'Please upload an image first');
-      return;
-    }
-
-    if (!hasActiveSubscription()) {
-      toast.error(t('subscriptionRequired'));
-      return;
-    }
-
-    setAnalyzing(true);
+  const fetchCategories = async () => {
     try {
-      const formData = new FormData();
-      formData.append('file', selectedImage);
-      formData.append('language', language);
-
-      const response = await axios.post(`${API}/diagnosis/analyze`, formData, {
-        headers: { 
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-
-      setDiagnosis(response.data.diagnosis);
-      fetchHistory();
-      toast.success(language === 'te' ? 'విశ్లేషణ పూర్తయింది!' : 'Analysis complete!');
+      const response = await axios.get(`${API}/crop-categories`);
+      setCategories(response.data);
     } catch (error) {
-      console.error('Analysis failed:', error);
-      toast.error(error.response?.data?.detail || (language === 'te' ? 'విశ్లేషణ విఫలమైంది' : 'Analysis failed'));
-    } finally {
-      setAnalyzing(false);
+      console.error('Failed to fetch categories:', error);
     }
   };
 
-  const clearImage = () => {
-    setSelectedImage(null);
-    setImagePreview(null);
-    setDiagnosis(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+  const handleCropSelect = (cropId) => {
+    const crop = crops.find(c => c.id === cropId);
+    setSelectedCrop(crop);
+    setSelectedStage(null);
+    setStageData(null);
+  };
+
+  const handleStageSelect = async (stage) => {
+    if (!selectedCrop) return;
+    
+    setSelectedStage(stage);
+    setLoadingStage(true);
+    setEditing(false);
+    
+    try {
+      const response = await axios.get(`${API}/crop-issues/${selectedCrop.id}/stage/${stage}`);
+      setStageData(response.data);
+      setEditPrecautions(response.data.precautions || '');
+      setEditPrecautionsTe(response.data.precautions_te || '');
+    } catch (error) {
+      console.error('Failed to fetch stage data:', error);
+      toast.error('Failed to load stage data');
+    } finally {
+      setLoadingStage(false);
     }
   };
+
+  const handleSavePrecautions = async () => {
+    if (!selectedCrop || !selectedStage) return;
+    
+    setSaving(true);
+    try {
+      await axios.put(
+        `${API}/crop-issues/${selectedCrop.id}/stage/${selectedStage}/precautions`,
+        {
+          precautions: editPrecautions,
+          precautions_te: editPrecautionsTe
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      
+      setStageData({
+        ...stageData,
+        precautions: editPrecautions,
+        precautions_te: editPrecautionsTe
+      });
+      setEditing(false);
+      toast.success(language === 'te' ? 'జాగ్రత్తలు అప్‌డేట్ చేయబడ్డాయి!' : 'Precautions updated!');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F7F6F2] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#2D5A27]" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] py-8" data-testid="diagnosis-page">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
           <h1 className="text-3xl sm:text-4xl font-bold text-[#1A2E1E] mb-4">
-            {language === 'te' ? 'AI పంట రోగనిర్ధారణ' : 'AI Crop Diagnosis'}
+            {language === 'te' ? 'పంట సమస్యలు & జాగ్రత్తలు' : 'Crop Issues & Precautions'}
           </h1>
           <p className="text-[#6A756C] text-lg max-w-2xl mx-auto">
             {language === 'te' 
-              ? 'మీ పంట ఫోటో అప్‌లోడ్ చేయండి - వ్యాధులు, పురుగులు, పోషక లోపాలను ఖచ్చితంగా గుర్తించండి'
-              : 'Upload your crop photo - accurately identify diseases, pests, nutrient deficiencies'}
+              ? 'మీ పంట ఎంచుకోండి, దశ ఎంచుకోండి - సమస్యలు మరియు జాగ్రత్తలు చూడండి'
+              : 'Select your crop and stage - view issues and precautionary measures'}
           </p>
         </div>
 
-        {!hasActiveSubscription() && (
-          <Card className="mb-8 bg-[#D2691E]/10 border-[#D2691E]/30" data-testid="subscription-required-alert">
-            <CardContent className="flex items-center gap-4 p-6">
-              <AlertCircle className="w-8 h-8 text-[#D2691E]" />
-              <div>
-                <h3 className="font-semibold text-[#1A2E1E]">{t('subscriptionRequired')}</h3>
-                <p className="text-sm text-[#6A756C]">
-                  {language === 'te' 
-                    ? 'AI రోగనిర్ధారణ సేవను ఉపయోగించడానికి సభ్యత్వం అవసరం'
-                    : 'Subscription required to use AI diagnosis service'}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Crop Selection */}
+          <Card className="bg-white border-[#DEDBD0]" data-testid="crop-selection-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-[#1A2E1E]">
+                <Leaf className="w-5 h-5 text-[#2D5A27]" />
+                {language === 'te' ? 'పంట ఎంచుకోండి' : 'Select Crop'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Select value={selectedCrop?.id || ''} onValueChange={handleCropSelect}>
+                <SelectTrigger className="bg-[#F7F6F2] border-[#DEDBD0]" data-testid="crop-select">
+                  <SelectValue placeholder={language === 'te' ? 'పంట ఎంచుకోండి' : 'Choose a crop'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {crops.map((crop) => (
+                    <SelectItem key={crop.id} value={crop.id}>
+                      {language === 'te' ? crop.crop_name_te : crop.crop_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-        <Tabs defaultValue="diagnose" className="w-full">
-          <TabsList className="grid w-full max-w-md mx-auto grid-cols-2 mb-8">
-            <TabsTrigger value="diagnose" className="data-[state=active]:bg-[#2D5A27] data-[state=active]:text-white" data-testid="diagnose-tab">
-              <Camera className="w-4 h-4 mr-2" />
-              {language === 'te' ? 'రోగనిర్ధారణ' : 'Diagnose'}
-            </TabsTrigger>
-            <TabsTrigger value="history" className="data-[state=active]:bg-[#2D5A27] data-[state=active]:text-white" data-testid="history-tab">
-              <History className="w-4 h-4 mr-2" />
-              {t('diagnosisHistory')}
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="diagnose">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Upload Section */}
-              <Card className="bg-white border-[#DEDBD0]" data-testid="upload-card">
-                <CardHeader>
-                  <CardTitle className="text-[#1A2E1E]">{t('uploadImage')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div 
-                    className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer
-                      ${imagePreview ? 'border-[#2D5A27] bg-[#2D5A27]/5' : 'border-[#DEDBD0] hover:border-[#2D5A27]/50'}`}
-                    onClick={() => fileInputRef.current?.click()}
-                    data-testid="upload-dropzone"
-                  >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileSelect}
-                      className="hidden"
-                      data-testid="file-input"
-                    />
-                    
-                    {imagePreview ? (
-                      <div className="space-y-4">
-                        <img 
-                          src={imagePreview} 
-                          alt="Preview" 
-                          className="max-h-64 mx-auto rounded-lg object-contain"
-                        />
-                        <p className="text-sm text-[#6A756C]">{selectedImage?.name}</p>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="w-16 h-16 bg-[#2D5A27]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                          <Upload className="w-8 h-8 text-[#2D5A27]" />
-                        </div>
-                        <p className="text-[#3A4A3E] font-medium mb-2">{t('dragDrop')}</p>
-                        <p className="text-sm text-[#6A756C]">PNG, JPG, WEBP</p>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex gap-3 mt-6">
-                    {imagePreview && (
-                      <Button
-                        variant="outline"
-                        onClick={clearImage}
-                        className="flex-1 border-[#DEDBD0] text-[#6A756C]"
-                        data-testid="clear-image-btn"
+              {selectedCrop && (
+                <div className="mt-6 space-y-2">
+                  <p className="text-sm font-medium text-[#3A4A3E]">
+                    {language === 'te' ? 'దశ ఎంచుకోండి:' : 'Select Stage:'}
+                  </p>
+                  <div className="space-y-2">
+                    {selectedCrop.stages?.map((stage) => (
+                      <button
+                        key={stage.stage}
+                        onClick={() => handleStageSelect(stage.stage)}
+                        className={`w-full flex items-center justify-between p-3 rounded-lg text-left text-sm transition-all
+                          ${selectedStage === stage.stage 
+                            ? 'bg-[#2D5A27] text-white' 
+                            : 'bg-[#F7F6F2] text-[#3A4A3E] hover:bg-[#EAE7DE]'}`}
+                        data-testid={`stage-btn-${stage.stage}`}
                       >
-                        {language === 'te' ? 'క్లియర్' : 'Clear'}
-                      </Button>
-                    )}
-                    <Button
-                      onClick={handleAnalyze}
-                      disabled={!selectedImage || analyzing || !hasActiveSubscription()}
-                      className="flex-1 bg-[#2D5A27] hover:bg-[#22451E] text-white"
-                      data-testid="analyze-btn"
-                    >
-                      {analyzing ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                          {t('analyzing')}
-                        </>
-                      ) : (
-                        <>
-                          <Camera className="w-4 h-4 mr-2" />
-                          {language === 'te' ? 'విశ్లేషించు' : 'Analyze'}
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Results Section */}
-              <Card className="bg-white border-[#DEDBD0]" data-testid="results-card">
-                <CardHeader>
-                  <CardTitle className="text-[#1A2E1E]">{t('diagnosisResult')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {diagnosis ? (
-                    <div className="prose prose-sm max-w-none" data-testid="diagnosis-result">
-                      <div className="bg-[#F7F6F2] p-4 rounded-lg whitespace-pre-wrap text-[#3A4A3E] text-sm leading-relaxed">
-                        {diagnosis}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-center py-12 text-[#6A756C]">
-                      <Leaf className="w-16 h-16 mx-auto mb-4 text-[#DEDBD0]" />
-                      <p>
-                        {language === 'te' 
-                          ? 'చిత్రాన్ని అప్‌లోడ్ చేసి విశ్లేషణ ప్రారంభించండి'
-                          : 'Upload an image to start diagnosis'}
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="history">
-            <Card className="bg-white border-[#DEDBD0]" data-testid="history-card">
-              <CardHeader>
-                <CardTitle className="text-[#1A2E1E]">{t('diagnosisHistory')}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {loadingHistory ? (
-                  <div className="flex items-center justify-center py-12">
-                    <Loader2 className="w-8 h-8 animate-spin text-[#2D5A27]" />
-                  </div>
-                ) : history.length > 0 ? (
-                  <div className="space-y-4">
-                    {history.map((item, index) => (
-                      <div key={item.id || index} className="border border-[#DEDBD0] rounded-lg p-4" data-testid={`history-item-${index}`}>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm text-[#6A756C]">
-                            {new Date(item.created_at).toLocaleDateString()} {new Date(item.created_at).toLocaleTimeString()}
-                          </span>
-                          <span className={`px-2 py-1 rounded text-xs font-medium ${
-                            item.language === 'te' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                          }`}>
-                            {item.language === 'te' ? 'తెలుగు' : 'English'}
-                          </span>
-                        </div>
-                        <div className="bg-[#F7F6F2] p-3 rounded text-sm text-[#3A4A3E] whitespace-pre-wrap max-h-48 overflow-y-auto">
-                          {item.diagnosis}
-                        </div>
-                      </div>
+                        <span>{language === 'te' ? stage.stage_te : stage.stage.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
                     ))}
                   </div>
-                ) : (
-                  <div className="text-center py-12 text-[#6A756C]">
-                    <History className="w-16 h-16 mx-auto mb-4 text-[#DEDBD0]" />
-                    <p>{t('noDiagnosis')}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Issues & Precautions */}
+          <div className="lg:col-span-2 space-y-6">
+            {loadingStage ? (
+              <Card className="bg-white border-[#DEDBD0]">
+                <CardContent className="flex items-center justify-center py-12">
+                  <Loader2 className="w-8 h-8 animate-spin text-[#2D5A27]" />
+                </CardContent>
+              </Card>
+            ) : stageData ? (
+              <>
+                {/* Issues */}
+                <Card className="bg-white border-[#DEDBD0]" data-testid="issues-card">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-[#B83A26]">
+                      <AlertTriangle className="w-5 h-5" />
+                      {language === 'te' ? 'సాధారణ సమస్యలు' : 'Common Issues'}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {stageData.issues?.map((issue, index) => (
+                        <div key={index} className="p-4 bg-[#B83A26]/5 rounded-lg border border-[#B83A26]/20">
+                          <h4 className="font-semibold text-[#B83A26] mb-1">
+                            {language === 'te' ? issue.issue_te : issue.issue}
+                          </h4>
+                          <p className="text-sm text-[#6A756C]">
+                            <span className="font-medium">{language === 'te' ? 'లక్షణాలు: ' : 'Symptoms: '}</span>
+                            {language === 'te' ? issue.symptoms_te : issue.symptoms}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Precautions */}
+                <Card className="bg-white border-[#DEDBD0]" data-testid="precautions-card">
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="flex items-center gap-2 text-[#2D5A27]">
+                      <Shield className="w-5 h-5" />
+                      {language === 'te' ? 'జాగ్రత్తలు & చికిత్స' : 'Precautions & Treatment'}
+                    </CardTitle>
+                    {user?.is_admin && !editing && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setEditing(true)}
+                        className="text-[#2D5A27]"
+                        data-testid="edit-precautions-btn"
+                      >
+                        <Edit2 className="w-4 h-4 mr-1" />
+                        {language === 'te' ? 'సవరించు' : 'Edit'}
+                      </Button>
+                    )}
+                  </CardHeader>
+                  <CardContent>
+                    {editing ? (
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label className="text-[#3A4A3E]">English</Label>
+                          <Textarea
+                            value={editPrecautions}
+                            onChange={(e) => setEditPrecautions(e.target.value)}
+                            rows={5}
+                            className="bg-[#F7F6F2] border-[#DEDBD0]"
+                            data-testid="edit-precautions-en"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[#3A4A3E]">తెలుగు</Label>
+                          <Textarea
+                            value={editPrecautionsTe}
+                            onChange={(e) => setEditPrecautionsTe(e.target.value)}
+                            rows={5}
+                            className="bg-[#F7F6F2] border-[#DEDBD0]"
+                            data-testid="edit-precautions-te"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            onClick={handleSavePrecautions}
+                            disabled={saving}
+                            className="bg-[#2D5A27] hover:bg-[#22451E] text-white"
+                            data-testid="save-precautions-btn"
+                          >
+                            {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Save className="w-4 h-4 mr-1" />}
+                            {language === 'te' ? 'సేవ్' : 'Save'}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={() => setEditing(false)}
+                            className="border-[#DEDBD0]"
+                          >
+                            <X className="w-4 h-4 mr-1" />
+                            {language === 'te' ? 'రద్దు' : 'Cancel'}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-6 bg-[#2D5A27]/5 rounded-lg border border-[#2D5A27]/20">
+                        <p className="text-[#3A4A3E] leading-relaxed whitespace-pre-wrap">
+                          {language === 'te' ? stageData.precautions_te : stageData.precautions}
+                        </p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </>
+            ) : (
+              <Card className="bg-white border-[#DEDBD0]">
+                <CardContent className="text-center py-12 text-[#6A756C]">
+                  <Leaf className="w-16 h-16 mx-auto mb-4 text-[#DEDBD0]" />
+                  <p className="text-lg font-medium mb-2">
+                    {language === 'te' ? 'పంట మరియు దశ ఎంచుకోండి' : 'Select a Crop and Stage'}
+                  </p>
+                  <p className="text-sm">
+                    {language === 'te' 
+                      ? 'ఎడమవైపు జాబితా నుండి పంట ఎంచుకుని, దశ క్లిక్ చేయండి'
+                      : 'Choose a crop from the list and click on a stage to view issues'}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+
+        {/* All Crops Quick View */}
+        <div className="mt-12">
+          <h2 className="text-2xl font-bold text-[#1A2E1E] mb-6">
+            {language === 'te' ? 'అందుబాటులో ఉన్న పంటలు' : 'Available Crops'}
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {crops.map((crop) => (
+              <button
+                key={crop.id}
+                onClick={() => handleCropSelect(crop.id)}
+                className={`p-4 rounded-xl text-center transition-all hover:shadow-md
+                  ${selectedCrop?.id === crop.id 
+                    ? 'bg-[#2D5A27] text-white' 
+                    : 'bg-white border border-[#DEDBD0] text-[#3A4A3E] hover:border-[#2D5A27]'}`}
+                data-testid={`crop-card-${crop.id}`}
+              >
+                <Leaf className={`w-8 h-8 mx-auto mb-2 ${selectedCrop?.id === crop.id ? 'text-white' : 'text-[#2D5A27]'}`} />
+                <p className="font-medium text-sm">
+                  {language === 'te' ? crop.crop_name_te : crop.crop_name}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
